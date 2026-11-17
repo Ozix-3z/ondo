@@ -1,0 +1,141 @@
+import AVFoundation
+import QuartzCore
+
+enum FitMode: String, CaseIterable {
+    case fill, fit, stretch, center
+
+    var title: String {
+        switch self {
+        case .fill: return "Preencher"
+        case .fit: return "Ajustar"
+        case .stretch: return "Esticar"
+        case .center: return "Centralizar"
+        }
+    }
+
+    var contentsGravity: CALayerContentsGravity {
+        switch self {
+        case .fill: return .resizeAspectFill
+        case .fit: return .resizeAspect
+        case .stretch: return .resize
+        case .center: return .center
+        }
+    }
+
+    /// AVPlayerLayer não tem "center": o VideoRenderer dimensiona o layer no tamanho nativo e usa .resizeAspect.
+    var videoGravity: AVLayerVideoGravity {
+        switch self {
+        case .fill: return .resizeAspectFill
+        case .fit, .center: return .resizeAspect
+        case .stretch: return .resize
+        }
+    }
+}
+
+enum FocusPause: String, CaseIterable {
+    case off, screen, all
+
+    var title: String {
+        switch self {
+        case .off: return "Não pausar"
+        case .screen: return "Só no monitor do app"
+        case .all: return "Em todos os monitores"
+        }
+    }
+}
+
+enum Preferences {
+    private static let defaults = UserDefaults.standard
+    private enum Key {
+        static let bookmark = "fileBookmark" // arquivo padrão (todos os monitores)
+        static let screenBookmarks = "screenBookmarks" // [uuid do monitor: bookmark] para quem tem arquivo próprio
+        static let originalWallpapers = "originalWallpapers" // [uuid: fundo do sistema antes do LoopWall]
+        static let fitMode = "fitMode"
+        static let pauseOnBattery = "pauseOnBattery"
+        static let userPaused = "userPaused"
+        static let focusPause = "focusPause"
+        static let syncScreens = "syncScreens"
+    }
+
+    static var fitMode: FitMode {
+        get { defaults.string(forKey: Key.fitMode).flatMap(FitMode.init) ?? .fill }
+        set { defaults.set(newValue.rawValue, forKey: Key.fitMode) }
+    }
+
+    static var pauseOnBattery: Bool {
+        get { defaults.bool(forKey: Key.pauseOnBattery) }
+        set { defaults.set(newValue, forKey: Key.pauseOnBattery) }
+    }
+
+    static var focusPause: FocusPause {
+        get { defaults.string(forKey: Key.focusPause).flatMap(FocusPause.init) ?? .screen }
+        set { defaults.set(newValue.rawValue, forKey: Key.focusPause) }
+    }
+
+    static var syncScreens: Bool {
+        get { defaults.object(forKey: Key.syncScreens) as? Bool ?? true }
+        set { defaults.set(newValue, forKey: Key.syncScreens) }
+    }
+
+    static var userPaused: Bool {
+        get { defaults.bool(forKey: Key.userPaused) }
+        set { defaults.set(newValue, forKey: Key.userPaused) }
+    }
+
+    // MARK: - Arquivos (nil = padrão; uuid = monitor específico)
+
+    private static var screenBookmarks: [String: Data] {
+        get { defaults.dictionary(forKey: Key.screenBookmarks) as? [String: Data] ?? [:] }
+        set { defaults.set(newValue, forKey: Key.screenBookmarks) }
+    }
+
+    /// Monitores (uuid) que têm arquivo próprio salvo.
+    static var screensWithOwnFile: [String] { Array(screenBookmarks.keys) }
+
+    static func saveFile(_ url: URL, screen: String? = nil) {
+        // App sem sandbox: o bookmark com escopo funciona, mas se falhar caímos no bookmark comum.
+        guard let data = (try? url.bookmarkData(options: .withSecurityScope, includingResourceValuesForKeys: nil, relativeTo: nil))
+            ?? (try? url.bookmarkData()) else { return }
+        if let screen { screenBookmarks[screen] = data } else { defaults.set(data, forKey: Key.bookmark) }
+    }
+
+    static func clearFile(screen: String? = nil) {
+        if let screen { screenBookmarks[screen] = nil } else { defaults.removeObject(forKey: Key.bookmark) }
+    }
+
+    static func clearAllScreenFiles() {
+        defaults.removeObject(forKey: Key.screenBookmarks)
+    }
+
+    /// URL salva, nil se não houver nenhuma; lança erro se o arquivo sumiu.
+    /// Quem chama deve fazer start/stopAccessingSecurityScopedResource.
+    static func savedFile(screen: String? = nil) throws -> URL? {
+        guard let data = screen.map({ screenBookmarks[$0] }) ?? defaults.data(forKey: Key.bookmark) else { return nil }
+        var stale = false
+        let url = try (try? URL(resolvingBookmarkData: data, options: .withSecurityScope, bookmarkDataIsStale: &stale))
+            ?? URL(resolvingBookmarkData: data, bookmarkDataIsStale: &stale)
+        if stale { saveFile(url, screen: screen) }
+        return url
+    }
+
+    // MARK: - Fundo original do sistema
+
+    struct OriginalWallpaper {
+        let url: URL
+        let scaling: Int
+        let clipping: Bool
+    }
+
+    static func originalWallpaper(screen: String) -> OriginalWallpaper? {
+        guard let d = (defaults.dictionary(forKey: Key.originalWallpapers) as? [String: [String: Any]])?[screen],
+              let path = d["path"] as? String else { return nil }
+        return OriginalWallpaper(url: URL(fileURLWithPath: path), scaling: d["scaling"] as? Int ?? 3,
+                                 clipping: d["clipping"] as? Bool ?? true)
+    }
+
+    static func setOriginalWallpaper(_ w: OriginalWallpaper?, screen: String) {
+        var all = defaults.dictionary(forKey: Key.originalWallpapers) as? [String: [String: Any]] ?? [:]
+        all[screen] = w.map { ["path": $0.url.path, "scaling": $0.scaling, "clipping": $0.clipping] }
+        defaults.set(all, forKey: Key.originalWallpapers)
+    }
+}

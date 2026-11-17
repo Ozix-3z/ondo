@@ -1,0 +1,112 @@
+import AppKit
+import AVFoundation
+import CryptoKit
+import ImageIO
+import UniformTypeIdentifiers
+
+/// Põe um quadro parado do wallpaper animado como fundo do sistema, para a tela de bloqueio,
+/// o Mission Control e o desktop com o app fechado combinarem. Guarda o fundo original para restaurar.
+/// Limite do macOS: `setDesktopImageURL` só muda o Space atual de cada monitor.
+@MainActor
+enum SystemWallpaper {
+    /// O teste automático (scripts/smoke.sh) não pode mexer no fundo do usuário.
+    private static let enabled = ProcessInfo.processInfo.environment["LOOPWALL_SMOKE"] == nil
+
+    private static let folder = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
+        .appendingPathComponent("LoopWall", isDirectory: true)
+
+    static func apply(_ source: URL, screen uuid: String, fit: FitMode) {
+        guard enabled, let screen = screen(uuid) else { return }
+        saveOriginalIfNeeded(screen)
+        let png = stillURL(for: source, screen: uuid)
+        if FileManager.default.fileExists(atPath: png.path) { return set(png, uuid: uuid, fit: fit) }
+        Task.detached(priority: .utility) {
+            guard let image = await still(of: source), write(image, to: png) else { return }
+            await set(png, uuid: uuid, fit: fit)
+        }
+    }
+
+    /// Volta ao fundo que o monitor tinha antes do LoopWall e apaga os quadros gerados.
+    static func restoreOriginal(screen uuid: String) {
+        guard enabled, let original = Preferences.originalWallpaper(screen: uuid), let screen = screen(uuid) else { return }
+        do {
+            try NSWorkspace.shared.setDesktopImageURL(original.url, for: screen, options: [
+                .imageScaling: original.scaling, .allowClipping: original.clipping,
+            ])
+        } catch {
+            NSLog("LoopWall: não deu para restaurar o fundo original: %@", error.localizedDescription)
+        }
+        Preferences.setOriginalWallpaper(nil, screen: uuid)
+        removeStills(screen: uuid, keeping: nil)
+    }
+
+    // MARK: - Internos
+
+    private static func screen(_ uuid: String) -> NSScreen? { NSScreen.screens.first { $0.uuid == uuid } }
+
+    private static func saveOriginalIfNeeded(_ screen: NSScreen) {
+        let uuid = screen.uuid
+        guard Preferences.originalWallpaper(screen: uuid) == nil,
+              let current = NSWorkspace.shared.desktopImageURL(for: screen),
+              !current.path.hasPrefix(folder.path) // já é um quadro nosso: o original se perdeu, não sobrescreve
+        else { return }
+        let options = NSWorkspace.shared.desktopImageOptions(for: screen) ?? [:]
+        Preferences.setOriginalWallpaper(.init(
+            url: current,
+            scaling: (options[.imageScaling] as? NSNumber)?.intValue ?? Int(NSImageScaling.scaleProportionallyUpOrDown.rawValue),
+            clipping: (options[.allowClipping] as? NSNumber)?.boolValue ?? true), screen: uuid)
+    }
+
+    /// Nome muda quando o arquivo muda (caminho + data), para o macOS não reaproveitar o cache.
+    private static func stillURL(for source: URL, screen uuid: String) -> URL {
+        let date = (try? source.resourceValues(forKeys: [.contentModificationDateKey]).contentModificationDate)?
+            .timeIntervalSince1970 ?? 0
+        let hash = SHA256.hash(data: Data("\(source.path)|\(date)".utf8)).prefix(6).map { String(format: "%02x", $0) }.joined()
+        return folder.appendingPathComponent("still-\(uuid)-\(hash).png")
+    }
+
+    private static func set(_ png: URL, uuid: String, fit: FitMode) {
+        guard let screen = screen(uuid) else { return }
+        do {
+            try NSWorkspace.shared.setDesktopImageURL(png, for: screen, options: options(fit))
+            removeStills(screen: uuid, keeping: png)
+        } catch {
+            NSLog("LoopWall: não deu para definir o fundo do sistema: %@", error.localizedDescription)
+        }
+    }
+
+    private static func options(_ fit: FitMode) -> [NSWorkspace.DesktopImageOptionKey: Any] {
+        switch fit {
+        case .fill: return [.imageScaling: NSImageScaling.scaleProportionallyUpOrDown.rawValue, .allowClipping: true]
+        case .fit: return [.imageScaling: NSImageScaling.scaleProportionallyUpOrDown.rawValue, .allowClipping: false,
+                           .fillColor: NSColor.black]
+        case .stretch: return [.imageScaling: NSImageScaling.scaleAxesIndependently.rawValue, .allowClipping: true]
+        case .center: return [.imageScaling: NSImageScaling.scaleNone.rawValue, .allowClipping: false,
+                              .fillColor: NSColor.black]
+        }
+    }
+
+    private static func removeStills(screen uuid: String, keeping: URL?) {
+        let files = (try? FileManager.default.contentsOfDirectory(at: folder, includingPropertiesForKeys: nil)) ?? []
+        for f in files where f.lastPathComponent.hasPrefix("still-\(uuid)-") && f.lastPathComponent != keeping?.lastPathComponent {
+            try? FileManager.default.removeItem(at: f)
+        }
+    }
+
+    private nonisolated static func still(of url: URL) async -> CGImage? {
+        if url.isVideo {
+            let generator = AVAssetImageGenerator(asset: AVURLAsset(url: url))
+            generator.appliesPreferredTrackTransform = true
+            return try? await generator.image(at: .zero).image
+        }
+        guard let source = CGImageSourceCreateWithURL(url as CFURL, nil) else { return nil }
+        return CGImageSourceCreateImageAtIndex(source, 0, nil)
+    }
+
+    private nonisolated static func write(_ image: CGImage, to url: URL) -> Bool {
+        try? FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
+        guard let dest = CGImageDestinationCreateWithURL(url as CFURL, UTType.png.identifier as CFString, 1, nil) else { return false }
+        CGImageDestinationAddImage(dest, image, nil)
+        return CGImageDestinationFinalize(dest)
+    }
+}

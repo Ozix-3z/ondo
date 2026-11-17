@@ -1,0 +1,306 @@
+import AppKit
+import ServiceManagement
+
+@MainActor
+final class AppDelegate: NSObject, NSApplicationDelegate {
+    private var controllers: [WallpaperWindowController] = []
+    private let power = PowerMonitor()
+    private let focus = FocusMonitor()
+    private var statusMenu: StatusMenu?
+
+    /// Arquivos carregados. O mesmo arquivo em vários monitores usa o mesmo renderer
+    /// (memória uma vez só e relógio compartilhado para sincronizar).
+    private struct Media {
+        let renderer: Renderer
+        let scopedURL: URL? // acesso security-scoped aberto, fechado quando o arquivo sai de uso
+    }
+    private var media: [URL: Media] = [:]
+    private var loadingURLs: Set<URL> = []
+    private var defaultURL: URL? // arquivo de todos os monitores
+    private var screenURLs: [String: URL] = [:] // uuid do monitor -> arquivo próprio
+    private var pendingChoice: [String: URL] = [:] // destino ("*" ou uuid) -> última escolha ainda carregando
+    private var screenSignature = ""
+
+    var userPaused = Preferences.userPaused {
+        didSet { Preferences.userPaused = userPaused; updatePlayback() }
+    }
+
+    func applicationDidFinishLaunching(_ notification: Notification) {
+        if let id = Bundle.main.bundleIdentifier,
+           NSRunningApplication.runningApplications(withBundleIdentifier: id).contains(where: { $0 != .current }) {
+            NSLog("LoopWall: já existe outra instância rodando; encerrando esta")
+            NSApp.terminate(nil)
+            return
+        }
+        if ProcessInfo.processInfo.environment["LOOPWALL_CHECK_LOGIN"] != nil { return checkLoginItem() }
+
+        statusMenu = StatusMenu(app: self)
+        power.onChange = { [weak self] in self?.updatePlayback() }
+        power.start()
+        focus.onChange = { [weak self] in self?.updatePlayback() }
+        focus.start()
+        focus.isEnabled = Preferences.focusPause != .off
+        NotificationCenter.default.addObserver(self, selector: #selector(screensChanged),
+                                               name: NSApplication.didChangeScreenParametersNotification, object: nil)
+        screensChanged()
+        // Fora do applicationDidFinishLaunching, para um eventual alerta não rodar durante o launch.
+        DispatchQueue.main.async { [self] in restoreSavedFiles() }
+    }
+
+    /// `open -a LoopWall arquivo.gif`, arrastar para o ícone do app ou para o ícone na barra de menus.
+    func application(_ application: NSApplication, open urls: [URL]) {
+        if let url = urls.first { open(url) }
+    }
+
+    // MARK: - Arquivos
+
+    private func url(for screen: String) -> URL? { screenURLs[screen] ?? defaultURL }
+
+    /// Escolhe um arquivo para todos os monitores (`screen == nil`) ou só para um.
+    func open(_ url: URL, screen: String? = nil) {
+        let url = url.standardizedFileURL
+        let target = screen ?? "*"
+        pendingChoice[target] = url
+        load(url) { [self] error in
+            guard pendingChoice[target] == url else { return refreshScreens() } // escolheram outro enquanto carregava
+            pendingChoice[target] = nil
+            if let error {
+                refreshScreens()
+                return showError("Não foi possível abrir \"\(url.lastPathComponent)\"", error)
+            }
+            if let screen {
+                screenURLs[screen] = url
+                Preferences.saveFile(url, screen: screen)
+            } else {
+                defaultURL = url
+                screenURLs.removeAll()
+                Preferences.saveFile(url)
+                Preferences.clearAllScreenFiles()
+            }
+            refreshScreens()
+        }
+    }
+
+    /// Monitor volta a usar o arquivo de todos.
+    func useDefaultFile(screen: String) {
+        screenURLs[screen] = nil
+        Preferences.clearFile(screen: screen)
+        refreshScreens()
+    }
+
+    /// Desliga o wallpaper animado (sem sair do app) e devolve o fundo original do sistema.
+    func removeWallpaper() {
+        pendingChoice.removeAll()
+        defaultURL = nil
+        screenURLs.removeAll()
+        Preferences.clearFile()
+        Preferences.clearAllScreenFiles()
+        for c in controllers { SystemWallpaper.restoreOriginal(screen: c.uuid) }
+        refreshScreens()
+    }
+
+    private func restoreSavedFiles() {
+        var missing: [String] = []
+        do { defaultURL = try Preferences.savedFile()?.standardizedFileURL } catch {
+            Preferences.clearFile()
+            missing.append("todos os monitores")
+        }
+        for screen in Preferences.screensWithOwnFile {
+            do { screenURLs[screen] = try Preferences.savedFile(screen: screen)?.standardizedFileURL } catch {
+                Preferences.clearFile(screen: screen)
+                missing.append(controllers.first { $0.uuid == screen }?.name ?? "outro monitor")
+            }
+        }
+        refreshScreens()
+        if !missing.isEmpty {
+            showError("Arquivo não encontrado", LoadError.missing(missing.joined(separator: ", ")))
+        }
+    }
+
+    /// Carrega (ou reaproveita) o renderer de `url` e chama `done` na main.
+    private func load(_ url: URL, done: @escaping (Error?) -> Void) {
+        if media[url] != nil { return done(nil) }
+        let accessing = url.startAccessingSecurityScopedResource()
+        let maxPixel = NSScreen.screens.map { max($0.frame.width, $0.frame.height) * $0.backingScaleFactor }.max() ?? 2560
+        loadingURLs.insert(url)
+        statusMenu?.refresh()
+        Task {
+            defer { statusMenu?.refresh() }
+            do {
+                let renderer: Renderer = url.isVideo
+                    ? try await VideoRenderer.load(url: url)
+                    : try await Task.detached(priority: .userInitiated) { try GIFRenderer(url: url, maxPixelSize: maxPixel) }.value
+                if media[url] == nil {
+                    media[url] = Media(renderer: renderer, scopedURL: accessing ? url : nil)
+                    NSLog("LoopWall: loaded %@", url.path)
+                } else if accessing {
+                    url.stopAccessingSecurityScopedResource() // carregado em paralelo por outro caminho
+                }
+                loadingURLs.remove(url)
+                done(nil)
+            } catch {
+                if accessing { url.stopAccessingSecurityScopedResource() }
+                loadingURLs.remove(url)
+                done(error)
+            }
+        }
+    }
+
+    /// Mostra em cada monitor o arquivo dele, carrega o que faltar e libera o que saiu de uso.
+    private func refreshScreens() {
+        let fit = Preferences.fitMode
+        for c in controllers {
+            guard let url = url(for: c.uuid) else { c.hide(); continue }
+            if let m = media[url] {
+                if c.renderer !== m.renderer {
+                    NSLog("LoopWall: %@ -> %@", c.name, url.lastPathComponent)
+                    c.show(m.renderer, fit: fit)
+                    SystemWallpaper.apply(url, screen: c.uuid, fit: fit)
+                }
+            } else if !loadingURLs.contains(url) {
+                load(url) { [self] error in
+                    if let error {
+                        forget(url)
+                        showError("Não foi possível abrir \"\(url.lastPathComponent)\"", error)
+                    }
+                    refreshScreens()
+                }
+            }
+        }
+        let inUse = Set(controllers.compactMap { url(for: $0.uuid) })
+        for (url, m) in media where !inUse.contains(url) {
+            m.scopedURL?.stopAccessingSecurityScopedResource()
+            media[url] = nil
+        }
+        updatePlayback()
+    }
+
+    /// Arquivo salvo que não abre mais: some das preferências para não dar erro em todo launch.
+    private func forget(_ url: URL) {
+        if defaultURL == url { defaultURL = nil; Preferences.clearFile() }
+        for (screen, u) in screenURLs where u == url {
+            screenURLs[screen] = nil
+            Preferences.clearFile(screen: screen)
+        }
+    }
+
+    func setFit(_ mode: FitMode) {
+        Preferences.fitMode = mode
+        for c in controllers where c.hasMedia {
+            c.apply(mode)
+            if let url = url(for: c.uuid) { SystemWallpaper.apply(url, screen: c.uuid, fit: mode) }
+        }
+    }
+
+    // MARK: - Informações para o menu
+
+    struct ScreenInfo {
+        let uuid: String
+        let name: String
+        let file: URL?
+        let hasOwnFile: Bool
+    }
+
+    var screens: [ScreenInfo] {
+        controllers.map { ScreenInfo(uuid: $0.uuid, name: $0.name, file: url(for: $0.uuid), hasOwnFile: screenURLs[$0.uuid] != nil) }
+    }
+
+    var loadingNames: [String] { loadingURLs.map(\.lastPathComponent).sorted() }
+
+    /// Uma linha se todos os monitores estão no mesmo estado; senão, uma por monitor.
+    private(set) var statusLines: [String] = []
+    private(set) var allPaused = false
+
+    // MARK: - Janelas e reprodução
+
+    func setSyncScreens(_ on: Bool) {
+        Preferences.syncScreens = on
+        if on { for c in controllers { c.resync() } }
+    }
+
+    func setFocusPause(_ mode: FocusPause) {
+        Preferences.focusPause = mode
+        focus.isEnabled = mode != .off // dispara updatePlayback se o monitor em foco mudar
+        updatePlayback()
+    }
+
+    /// A notificação também chega por coisas que não mudam nada (ex.: Dock); só reconstrói se a
+    /// lista de monitores, a posição, o tamanho ou a escala mudou.
+    @objc private func screensChanged() {
+        let signature = NSScreen.screens.map { "\($0.uuid)|\($0.frame)|\($0.backingScaleFactor)" }.joined(separator: ";")
+        guard signature != screenSignature else { return }
+        screenSignature = signature
+        for c in controllers { c.close() }
+        controllers = NSScreen.screens.map { screen in
+            WallpaperWindowController(screen: screen) { [weak self] in self?.updatePlayback() }
+        }
+        focus.refresh()
+        refreshScreens()
+    }
+
+    private var lastLog = ""
+
+    /// Cada monitor pausa sozinho: motivos globais, janela coberta, ou app em foco nele (ou em qualquer um, no modo "todos").
+    func updatePlayback() {
+        let battery = Preferences.pauseOnBattery && power.onBattery
+        let globalReason: String? = userPaused ? "pausado por você"
+            : power.reasons.sorted().first.map(PowerMonitor.title) ?? (battery ? "na bateria" : nil)
+        let focused = focus.focusedScreenFrame
+        var states: [(name: String, reason: String?)] = []
+        for c in controllers where c.hasMedia {
+            let byFocus: Bool
+            switch Preferences.focusPause {
+            case .off: byFocus = false
+            case .screen: byFocus = focused == c.frame
+            case .all: byFocus = focused != nil
+            }
+            let reason = globalReason ?? (byFocus ? "app em foco" : c.isVisible ? nil : "coberto por janelas")
+            c.setPaused(reason != nil, synced: Preferences.syncScreens)
+            states.append((c.name, reason))
+        }
+
+        allPaused = !states.isEmpty && states.allSatisfy { $0.reason != nil }
+        if states.isEmpty {
+            statusLines = []
+        } else if Set(states.map { $0.reason ?? "" }).count == 1 {
+            statusLines = [states[0].reason.map { "⏸ Pausado — \($0)" } ?? "▶ Tocando"]
+        } else {
+            statusLines = states.map { "\($0.reason == nil ? "▶" : "⏸") \($0.name): \($0.reason ?? "tocando")" }
+        }
+        statusMenu?.refresh()
+
+        let log = statusLines.joined(separator: " | ")
+        if log != lastLog {
+            lastLog = log
+            NSLog("LoopWall: %@", log)
+        }
+    }
+
+    // MARK: - Erros e teste
+
+    func showError(_ title: String, _ error: Error) {
+        NSLog("LoopWall: erro: %@ — %@", title, error.localizedDescription)
+        if #available(macOS 14.0, *) { NSApp.activate() } else { NSApp.activate(ignoringOtherApps: true) }
+        let alert = NSAlert()
+        alert.messageText = title
+        alert.informativeText = error.localizedDescription
+        alert.alertStyle = .warning
+        alert.window.level = .floating // o app não tem janela própria para ficar na frente
+        alert.runModal()
+    }
+
+    /// `LOOPWALL_CHECK_LOGIN=1`: registra e desfaz o item de login, imprime o status e sai (scripts/smoke.sh --login).
+    private func checkLoginItem() {
+        let service = SMAppService.mainApp
+        let before = service.status
+        do {
+            try service.register()
+            let registered = service.status
+            try service.unregister()
+            print("login: antes=\(before.rawValue) registrado=\(registered.rawValue) depois=\(service.status.rawValue)")
+        } catch {
+            print("login: erro \(error.localizedDescription)")
+        }
+        NSApp.terminate(nil)
+    }
+}
