@@ -99,16 +99,22 @@ final class WallpaperWindowController: NSObject {
             guard let self, self.showToken == token else { return } // outra troca já começou
             let old = self.retiring
             self.retiring.removeAll()
+            // Sem a animação implícita do Core Animation: ela (0,25 s) terminava antes do fade (0,5 s) e a
+            // opacidade voltava de 1 para ~0,6, fazendo o arquivo anterior piscar por trás.
+            CATransaction.begin()
+            CATransaction.setDisableActions(true)
+            layer.opacity = 1
             if firstShow {
-                layer.opacity = 1
                 NSAnimationContext.runAnimationGroup { $0.duration = Self.fadeDuration; self.window.animator().alphaValue = 1 }
             } else {
                 let fade = CABasicAnimation(keyPath: "opacity")
                 fade.fromValue = 0
+                fade.toValue = 1
                 fade.duration = Self.fadeDuration
+                fade.timingFunction = CAMediaTimingFunction(name: .easeInEaseOut)
                 layer.add(fade, forKey: "fadeIn")
-                layer.opacity = 1
             }
+            CATransaction.commit()
             DispatchQueue.main.asyncAfter(deadline: .now() + Self.fadeDuration) {
                 for item in old { item.renderer.teardown(item.layer); item.layer.removeFromSuperlayer() }
             }
