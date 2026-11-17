@@ -6,17 +6,18 @@ import UniformTypeIdentifiers
 
 /// Põe um quadro parado do wallpaper animado como fundo do sistema, para a tela de bloqueio,
 /// o Mission Control e o desktop com o app fechado combinarem. Guarda o fundo original para restaurar.
-/// Limite do macOS: `setDesktopImageURL` só muda o Space atual de cada monitor.
+/// Opcional (menu "Quadro como fundo do sistema"). Limites do macOS: `setDesktopImageURL` só muda o Space
+/// atual de cada monitor, e o degradê da barra de menus só acompanha o novo fundo depois de trocar de Space.
 @MainActor
 enum SystemWallpaper {
     /// O teste automático (scripts/smoke.sh) não pode mexer no fundo do usuário.
-    private static let enabled = ProcessInfo.processInfo.environment["LOOPWALL_SMOKE"] == nil
+    private static let enabled = ProcessInfo.processInfo.environment["ONDO_SMOKE"] == nil
 
     private static let folder = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
-        .appendingPathComponent("LoopWall", isDirectory: true)
+        .appendingPathComponent("Ondo", isDirectory: true)
 
     static func apply(_ source: URL, screen uuid: String, fit: FitMode) {
-        guard enabled, let screen = screen(uuid) else { return }
+        guard enabled, Preferences.stillAsSystemWallpaper, let screen = screen(uuid) else { return }
         saveOriginalIfNeeded(screen)
         let png = stillURL(for: source, screen: uuid)
         if FileManager.default.fileExists(atPath: png.path) { return set(png, uuid: uuid, fit: fit) }
@@ -26,7 +27,7 @@ enum SystemWallpaper {
         }
     }
 
-    /// Volta ao fundo que o monitor tinha antes do LoopWall e apaga os quadros gerados.
+    /// Volta ao fundo que o monitor tinha antes do Ondo e apaga os quadros gerados.
     static func restoreOriginal(screen uuid: String) {
         guard enabled, let original = Preferences.originalWallpaper(screen: uuid), let screen = screen(uuid) else { return }
         do {
@@ -34,10 +35,15 @@ enum SystemWallpaper {
                 .imageScaling: original.scaling, .allowClipping: original.clipping,
             ])
         } catch {
-            NSLog("LoopWall: não deu para restaurar o fundo original: %@", error.localizedDescription)
+            NSLog("Ondo: não deu para restaurar o fundo original: %@", error.localizedDescription)
         }
         Preferences.setOriginalWallpaper(nil, screen: uuid)
         removeStills(screen: uuid, keeping: nil)
+    }
+
+    /// Devolve o fundo original de todos os monitores que o Ondo alterou.
+    static func restoreAll() {
+        for screen in NSScreen.screens { restoreOriginal(screen: screen.uuid) }
     }
 
     // MARK: - Internos
@@ -71,7 +77,7 @@ enum SystemWallpaper {
             try NSWorkspace.shared.setDesktopImageURL(png, for: screen, options: options(fit))
             removeStills(screen: uuid, keeping: png)
         } catch {
-            NSLog("LoopWall: não deu para definir o fundo do sistema: %@", error.localizedDescription)
+            NSLog("Ondo: não deu para definir o fundo do sistema: %@", error.localizedDescription)
         }
     }
 

@@ -2,9 +2,9 @@
 import PackageDescription
 
 let package = Package(
-    name: "LoopWall",
+    name: "Ondo",
     platforms: [.macOS(.v13)],
     targets: [
-        .executableTarget(name: "LoopWall", path: "Sources/LoopWall")
+        .executableTarget(name: "Ondo", path: "Sources/Ondo")
     ]
 )

@@ -5,7 +5,7 @@ protocol Renderer: AnyObject {
     func layout(_ layer: CALayer, in bounds: CGRect, fit: FitMode, scale: CGFloat)
     /// Velocidade contínua da animação: 0 = parado, 1 = normal.
     func setRate(_ rate: Double, layer: CALayer)
-    /// Pula para a posição do relógio compartilhado e toca em velocidade normal (monitores sincronizados).
+    /// Ao voltar de uma pausa com "Sincronizar monitores": entra no mesmo ponto dos outros monitores com este arquivo.
     func sync(_ layer: CALayer)
     /// Chama `done` (na main) quando o layer já tem imagem para mostrar — evita fade a partir do preto.
     func whenReady(_ layer: CALayer, _ done: @escaping () -> Void)
@@ -153,12 +153,14 @@ final class WallpaperWindowController: NSObject {
         let isNew = isPaused == nil
         isPaused = paused
         stopRamp()
-        if !paused && synced {
-            rate = 1
-            renderer.sync(mediaLayer)
-        } else if isNew {
+        if isNew {
+            // Camada nova: só liga ou desliga. Sincronizar aqui faria o vídeo pular logo depois do primeiro
+            // quadro, no meio do crossfade, e o arquivo antigo piscaria por baixo. (O GIF já nasce no relógio comum.)
             rate = paused ? 0 : 1
             renderer.setRate(rate, layer: mediaLayer)
+        } else if !paused && synced {
+            rate = 1
+            renderer.sync(mediaLayer)
         } else {
             rampRate(to: paused ? 0 : 1)
         }

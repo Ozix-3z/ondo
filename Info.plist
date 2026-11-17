@@ -2,10 +2,10 @@
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <plist version="1.0">
 <dict>
-    <key>CFBundleName</key><string>LoopWall</string>
-    <key>CFBundleDisplayName</key><string>LoopWall</string>
-    <key>CFBundleIdentifier</key><string>app.loopwall.LoopWall</string>
-    <key>CFBundleExecutable</key><string>LoopWall</string>
+    <key>CFBundleName</key><string>Ondo</string>
+    <key>CFBundleDisplayName</key><string>Ondo</string>
+    <key>CFBundleIdentifier</key><string>app.ondo.Ondo</string>
+    <key>CFBundleExecutable</key><string>Ondo</string>
     <key>CFBundlePackageType</key><string>APPL</string>
     <key>CFBundleShortVersionString</key><string>1.1</string>
     <key>CFBundleVersion</key><string>2</string>

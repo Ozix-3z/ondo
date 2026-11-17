@@ -12,8 +12,7 @@ final class VideoRenderer: Renderer {
     private let asset: AVURLAsset
     private let naturalSize: CGSize
     private let duration: Double
-    /// Relógio compartilhado (tempo de host, mesma base do CACurrentMediaTime).
-    private let epoch = CACurrentMediaTime()
+    private let layers = NSHashTable<LoopingPlayerLayer>.weakObjects() // um por monitor com este arquivo
 
     private init(asset: AVURLAsset, naturalSize: CGSize, duration: Double) {
         self.asset = asset
@@ -36,6 +35,7 @@ final class VideoRenderer: Renderer {
     func makeLayer() -> CALayer {
         let layer = LoopingPlayerLayer()
         layer.start(asset)
+        layers.add(layer)
         layer.backgroundColor = NSColor.black.cgColor
         return layer
     }
@@ -70,10 +70,13 @@ final class VideoRenderer: Renderer {
             return
         }
         layer.pendingSync = false
-        // Começa daqui a 100 ms já na posição do relógio compartilhado, no mesmo instante de host.
-        let hostClock = CMClockGetHostTimeClock()
-        let start = CMTimeAdd(CMClockGetTime(hostClock), CMTime(seconds: 0.1, preferredTimescale: 600))
-        let position = (start.seconds - epoch).truncatingRemainder(dividingBy: duration)
+        // Alinha com outro monitor que esteja tocando este arquivo; sem nenhum, só continua de onde parou.
+        guard let leader = layers.allObjects.first(where: { $0 !== layer && $0.player?.timeControlStatus == .playing }),
+              let leaderPlayer = leader.player else { player.rate = 1; return }
+        // Começa daqui a 100 ms, no mesmo instante de host, na posição em que o outro estará.
+        let lead = CMTime(seconds: 0.1, preferredTimescale: 600)
+        let start = CMTimeAdd(CMClockGetTime(CMClockGetHostTimeClock()), lead)
+        let position = CMTimeAdd(leaderPlayer.currentTime(), lead).seconds.truncatingRemainder(dividingBy: duration)
         player.setRate(1, time: CMTime(seconds: position, preferredTimescale: 600), atHostTime: start)
     }
 
@@ -83,7 +86,9 @@ final class VideoRenderer: Renderer {
     }
 
     func teardown(_ layer: CALayer) {
-        (layer as? LoopingPlayerLayer)?.stop()
+        guard let layer = layer as? LoopingPlayerLayer else { return }
+        layers.remove(layer)
+        layer.stop()
     }
 }
 

@@ -49,12 +49,24 @@ enum Preferences {
     private enum Key {
         static let bookmark = "fileBookmark" // arquivo padrão (todos os monitores)
         static let screenBookmarks = "screenBookmarks" // [uuid do monitor: bookmark] para quem tem arquivo próprio
-        static let originalWallpapers = "originalWallpapers" // [uuid: fundo do sistema antes do LoopWall]
+        static let recents = "recentFiles" // bookmarks, mais recente primeiro
+        static let originalWallpapers = "originalWallpapers" // [uuid: fundo do sistema antes do Ondo]
         static let fitMode = "fitMode"
         static let pauseOnBattery = "pauseOnBattery"
         static let userPaused = "userPaused"
         static let focusPause = "focusPause"
         static let syncScreens = "syncScreens"
+        static let stillAsSystemWallpaper = "stillAsSystemWallpaper"
+        static let migrated = "migratedFromLoopWall"
+    }
+
+    /// O app se chamava LoopWall (bundle app.loopwall.LoopWall): traz as preferências de lá uma única vez.
+    static func migrateFromLoopWall() {
+        // Só o app de verdade: a cópia do teste automático (outro bundle ID) não pode herdar nada.
+        guard Bundle.main.bundleIdentifier == "app.ondo.Ondo", !defaults.bool(forKey: Key.migrated) else { return }
+        defaults.set(true, forKey: Key.migrated)
+        guard let old = defaults.persistentDomain(forName: "app.loopwall.LoopWall") else { return }
+        for (key, value) in old where defaults.object(forKey: key) == nil { defaults.set(value, forKey: key) }
     }
 
     static var fitMode: FitMode {
@@ -77,6 +89,13 @@ enum Preferences {
         set { defaults.set(newValue, forKey: Key.syncScreens) }
     }
 
+    /// Desligado por padrão: o macOS pinta o degradê da barra de menus a partir do fundo do sistema e só
+    /// recalcula ao trocar de Space, então trocar o fundo a cada arquivo deixa a faixa do topo desatualizada.
+    static var stillAsSystemWallpaper: Bool {
+        get { defaults.bool(forKey: Key.stillAsSystemWallpaper) }
+        set { defaults.set(newValue, forKey: Key.stillAsSystemWallpaper) }
+    }
+
     static var userPaused: Bool {
         get { defaults.bool(forKey: Key.userPaused) }
         set { defaults.set(newValue, forKey: Key.userPaused) }
@@ -92,10 +111,19 @@ enum Preferences {
     /// Monitores (uuid) que têm arquivo próprio salvo.
     static var screensWithOwnFile: [String] { Array(screenBookmarks.keys) }
 
+    /// App sem sandbox: o bookmark com escopo funciona, mas se falhar caímos no bookmark comum.
+    private static func bookmark(_ url: URL) -> Data? {
+        (try? url.bookmarkData(options: .withSecurityScope, includingResourceValuesForKeys: nil, relativeTo: nil))
+            ?? (try? url.bookmarkData())
+    }
+
+    private static func resolve(_ data: Data, stale: inout Bool) throws -> URL {
+        try (try? URL(resolvingBookmarkData: data, options: .withSecurityScope, bookmarkDataIsStale: &stale))
+            ?? URL(resolvingBookmarkData: data, bookmarkDataIsStale: &stale)
+    }
+
     static func saveFile(_ url: URL, screen: String? = nil) {
-        // App sem sandbox: o bookmark com escopo funciona, mas se falhar caímos no bookmark comum.
-        guard let data = (try? url.bookmarkData(options: .withSecurityScope, includingResourceValuesForKeys: nil, relativeTo: nil))
-            ?? (try? url.bookmarkData()) else { return }
+        guard let data = bookmark(url) else { return }
         if let screen { screenBookmarks[screen] = data } else { defaults.set(data, forKey: Key.bookmark) }
     }
 
@@ -112,10 +140,45 @@ enum Preferences {
     static func savedFile(screen: String? = nil) throws -> URL? {
         guard let data = screen.map({ screenBookmarks[$0] }) ?? defaults.data(forKey: Key.bookmark) else { return nil }
         var stale = false
-        let url = try (try? URL(resolvingBookmarkData: data, options: .withSecurityScope, bookmarkDataIsStale: &stale))
-            ?? URL(resolvingBookmarkData: data, bookmarkDataIsStale: &stale)
+        let url = try resolve(data, stale: &stale)
         if stale { saveFile(url, screen: screen) }
         return url
+    }
+
+    // MARK: - Recentes
+
+    private static let maxRecents = 8
+
+    private static var recentBookmarks: [Data] {
+        get { defaults.array(forKey: Key.recents) as? [Data] ?? [] }
+        set { defaults.set(newValue, forKey: Key.recents) }
+    }
+
+    /// Põe (ou move) o arquivo no topo dos recentes.
+    static func addRecent(_ url: URL) {
+        guard let data = bookmark(url) else { return }
+        var stale = false
+        let others = recentBookmarks.filter { (try? resolve($0, stale: &stale))?.standardizedFileURL != url.standardizedFileURL }
+        recentBookmarks = Array(([data] + others).prefix(maxRecents))
+    }
+
+    /// Recentes que ainda existem (apagados, movidos para o Lixo ou em disco desconectado somem da lista).
+    static func recentFiles() -> [URL] {
+        var stale = false
+        var urls: [URL] = []
+        var kept: [Data] = []
+        for data in recentBookmarks {
+            guard let url = try? resolve(data, stale: &stale).standardizedFileURL,
+                  FileManager.default.fileExists(atPath: url.path), !url.path.contains("/.Trash/") else { continue }
+            urls.append(url)
+            kept.append(data)
+        }
+        if kept.count != recentBookmarks.count { recentBookmarks = kept }
+        return urls
+    }
+
+    static func clearRecents() {
+        defaults.removeObject(forKey: Key.recents)
     }
 
     // MARK: - Fundo original do sistema

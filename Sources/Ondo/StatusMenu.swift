@@ -1,4 +1,5 @@
 import AppKit
+import QuickLookThumbnailing
 import ServiceManagement
 import UniformTypeIdentifiers
 
@@ -9,6 +10,14 @@ final class StatusMenu: NSObject, NSMenuDelegate, NSWindowDelegate {
     private let item = NSStatusBar.system.statusItem(withLength: NSStatusItem.squareLength)
     private unowned let app: AppDelegate
     private var menuIsOpen = false
+    private var thumbnails: [URL: NSImage] = [:] // miniaturas dos recentes, enquanto o app roda
+    private var waitingThumbnail: [URL: [NSMenuItem]] = [:]
+
+    /// Arquivo recente + destino (nil = todos os monitores).
+    private struct RecentChoice {
+        let url: URL
+        let screen: String?
+    }
 
     static let fileTypes: [UTType] = [.gif, .png, .webP, UTType("public.heics"), .mpeg4Movie, .quickTimeMovie,
                                       UTType(filenameExtension: "m4v")].compactMap { $0 }
@@ -26,9 +35,41 @@ final class StatusMenu: NSObject, NSMenuDelegate, NSWindowDelegate {
 
     /// Chamado quando o estado muda: troca o ícone e, se o menu estiver aberto, atualiza os itens.
     func refresh() {
-        let symbol = app.allPaused ? "pause.rectangle" : "play.rectangle.on.rectangle"
-        item.button?.image = NSImage(systemSymbolName: symbol, accessibilityDescription: "LoopWall")
+        item.button?.image = app.allPaused ? Self.pausedGlyph : Self.playingGlyph
         if menuIsOpen, let menu = item.menu { menuNeedsUpdate(menu) }
+    }
+
+    private static let playingGlyph = glyph(paused: false)
+    private static let pausedGlyph = glyph(paused: true)
+
+    /// Ícone da barra: moldura com uma onda (ou ‖ quando tudo está pausado). Template: o macOS escolhe a cor.
+    private static func glyph(paused: Bool) -> NSImage {
+        let image = NSImage(size: NSSize(width: 18, height: 18), flipped: false) { _ in
+            NSColor.black.setStroke()
+            let frame = NSBezierPath(roundedRect: NSRect(x: 1.5, y: 3.5, width: 15, height: 11), xRadius: 2.5, yRadius: 2.5)
+            frame.lineWidth = 1.5
+            frame.stroke()
+            let mark = NSBezierPath()
+            mark.lineWidth = 1.5
+            mark.lineCapStyle = .round
+            if paused {
+                for x in [7.5, 10.5] {
+                    mark.move(to: NSPoint(x: x, y: 6.5))
+                    mark.line(to: NSPoint(x: x, y: 11.5))
+                }
+            } else {
+                for i in 0...24 {
+                    let t = CGFloat(i) / 24
+                    let point = NSPoint(x: 4.5 + t * 9, y: 9 + sin(t * 2 * .pi) * 2.2)
+                    i == 0 ? mark.move(to: point) : mark.line(to: point)
+                }
+            }
+            mark.stroke()
+            return true
+        }
+        image.isTemplate = true
+        image.accessibilityDescription = paused ? "Ondo (pausado)" : "Ondo"
+        return image
     }
 
     func menuWillOpen(_ menu: NSMenu) { menuIsOpen = true }
@@ -48,13 +89,10 @@ final class StatusMenu: NSObject, NSMenuDelegate, NSWindowDelegate {
         menu.addItem(.separator())
 
         menu.addItem(entry("Escolher arquivo…", #selector(chooseFile), key: "o"))
-        if screens.count > 1 { menu.addItem(monitorsItem(screens)) }
-        if !files.isEmpty {
-            let reveal = entry("Mostrar no Finder", #selector(revealFiles))
-            reveal.representedObject = files
-            menu.addItem(reveal)
-            menu.addItem(entry("Remover wallpaper", #selector(removeWallpaper)))
-        }
+        let recents = Preferences.recentFiles()
+        menu.addItem(recentsItem(recents, screen: nil, current: files.count == 1 ? files[0] : nil))
+        if screens.count > 1 { menu.addItem(monitorsItem(screens, recents: recents)) }
+        if !files.isEmpty { menu.addItem(entry("Remover wallpaper", #selector(removeWallpaper))) }
         menu.addItem(entry(app.userPaused ? "Continuar" : "Pausar", #selector(togglePause), key: "p"))
         menu.addItem(.separator())
 
@@ -63,6 +101,11 @@ final class StatusMenu: NSObject, NSMenuDelegate, NSWindowDelegate {
         let sync = entry("Sincronizar monitores", #selector(toggleSync))
         sync.state = Preferences.syncScreens ? .on : .off
         menu.addItem(sync)
+        let still = entry("Quadro como fundo do sistema", #selector(toggleStillAsSystemWallpaper))
+        still.state = Preferences.stillAsSystemWallpaper ? .on : .off
+        still.toolTip = "Tela de bloqueio e Mission Control mostram um quadro do wallpaper. "
+            + "A faixa da barra de menus só acompanha depois de trocar de Space ou abrir o Mission Control."
+        menu.addItem(still)
         menu.addItem(.separator())
 
         menu.addItem(choices("Pausar com app em foco",
@@ -79,12 +122,12 @@ final class StatusMenu: NSObject, NSMenuDelegate, NSWindowDelegate {
         menu.addItem(login)
         menu.addItem(.separator())
 
-        menu.addItem(entry("Sobre o LoopWall", #selector(about)))
+        menu.addItem(entry("Sobre o Ondo", #selector(about)))
         menu.addItem(NSMenuItem(title: "Sair", action: #selector(NSApplication.terminate(_:)), keyEquivalent: "q"))
     }
 
     /// "Monitores ▸ LG ULTRAGEAR — arquivo ▸ Escolher arquivo… / Usar o mesmo dos outros".
-    private func monitorsItem(_ screens: [AppDelegate.ScreenInfo]) -> NSMenuItem {
+    private func monitorsItem(_ screens: [AppDelegate.ScreenInfo], recents: [URL]) -> NSMenuItem {
         let sub = NSMenu()
         for s in screens {
             let detail = s.hasOwnFile ? (s.file?.lastPathComponent ?? "") : "mesmo dos outros"
@@ -92,6 +135,7 @@ final class StatusMenu: NSObject, NSMenuDelegate, NSWindowDelegate {
             let choose = entry("Escolher arquivo…", #selector(chooseFile))
             choose.representedObject = s.uuid
             options.addItem(choose)
+            options.addItem(recentsItem(recents, screen: s.uuid, current: s.file))
             let shared = entry("Usar o mesmo dos outros", #selector(useDefaultFile))
             shared.representedObject = s.uuid
             shared.isEnabled = s.hasOwnFile
@@ -103,6 +147,58 @@ final class StatusMenu: NSObject, NSMenuDelegate, NSWindowDelegate {
         let monitors = NSMenuItem(title: "Monitores", action: nil, keyEquivalent: "")
         monitors.submenu = sub
         return monitors
+    }
+
+    /// "Recentes ▸": miniatura + nome; clique aplica (em todos ou só no monitor `screen`).
+    private func recentsItem(_ recents: [URL], screen: String?, current: URL?) -> NSMenuItem {
+        let sub = NSMenu()
+        if recents.isEmpty { sub.addItem(label("Nenhum arquivo recente")) }
+        for url in recents {
+            let i = entry(url.lastPathComponent, #selector(openRecent))
+            i.representedObject = RecentChoice(url: url, screen: screen)
+            i.toolTip = (url.deletingLastPathComponent().path as NSString).abbreviatingWithTildeInPath
+            i.state = url == current ? .on : .off
+            i.image = thumbnail(url, for: i)
+            sub.addItem(i)
+        }
+        if !recents.isEmpty && screen == nil {
+            sub.addItem(.separator())
+            sub.addItem(entry("Limpar recentes", #selector(clearRecents)))
+        }
+        let item = NSMenuItem(title: "Recentes", action: nil, keyEquivalent: "")
+        item.submenu = sub
+        return item
+    }
+
+    private static let thumbnailSize = CGSize(width: 40, height: 24)
+
+    /// Miniatura do cache; se ainda não tem, mostra o ícone do arquivo e pede ao Quick Look
+    /// (o item é atualizado quando chega, mesmo com o menu aberto).
+    private func thumbnail(_ url: URL, for item: NSMenuItem) -> NSImage {
+        if let cached = thumbnails[url] { return cached }
+        let firstRequest = waitingThumbnail[url] == nil
+        waitingThumbnail[url, default: []].append(item)
+        if firstRequest {
+            let request = QLThumbnailGenerator.Request(fileAt: url, size: Self.thumbnailSize,
+                                                       scale: NSScreen.main?.backingScaleFactor ?? 2,
+                                                       representationTypes: .thumbnail)
+            QLThumbnailGenerator.shared.generateBestRepresentation(for: request) { [weak self] rep, _ in
+                let image = rep?.nsImage
+                DispatchQueue.main.async {
+                    guard let self else { return }
+                    let final = image ?? self.fileIcon(url)
+                    self.thumbnails[url] = final
+                    for waiting in self.waitingThumbnail.removeValue(forKey: url) ?? [] { waiting.image = final }
+                }
+            }
+        }
+        return fileIcon(url)
+    }
+
+    private func fileIcon(_ url: URL) -> NSImage {
+        let icon = NSWorkspace.shared.icon(forFile: url.path)
+        icon.size = NSSize(width: Self.thumbnailSize.height, height: Self.thumbnailSize.height)
+        return icon
     }
 
     private func choices(_ title: String, _ options: [(title: String, value: String, on: Bool)], _ action: Selector) -> NSMenuItem {
@@ -145,8 +241,14 @@ final class StatusMenu: NSObject, NSMenuDelegate, NSWindowDelegate {
         if let uuid = sender.representedObject as? String { app.useDefaultFile(screen: uuid) }
     }
 
-    @objc private func revealFiles(_ sender: NSMenuItem) {
-        NSWorkspace.shared.activateFileViewerSelecting(sender.representedObject as? [URL] ?? [])
+    @objc private func openRecent(_ sender: NSMenuItem) {
+        guard let choice = sender.representedObject as? RecentChoice else { return }
+        app.open(choice.url, screen: choice.screen)
+    }
+
+    @objc private func clearRecents() {
+        Preferences.clearRecents()
+        thumbnails.removeAll()
     }
 
     @objc private func removeWallpaper() { app.removeWallpaper() }
@@ -164,6 +266,10 @@ final class StatusMenu: NSObject, NSMenuDelegate, NSWindowDelegate {
     }
 
     @objc private func toggleSync() { app.setSyncScreens(!Preferences.syncScreens) }
+
+    @objc private func toggleStillAsSystemWallpaper() {
+        app.setStillAsSystemWallpaper(!Preferences.stillAsSystemWallpaper)
+    }
 
     @objc private func toggleBattery() {
         Preferences.pauseOnBattery.toggle()

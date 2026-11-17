@@ -61,7 +61,7 @@ final class PowerMonitor: NSObject {
         let on = ProcessInfo.processInfo.isLowPowerModeEnabled
         guard on != reasons.contains("lowpower") else { return }
         if on { reasons.insert("lowpower") } else { reasons.remove("lowpower") }
-        NSLog("LoopWall: lowpower %@", on ? "on" : "off")
+        NSLog("Ondo: lowpower %@", on ? "on" : "off")
         onChange?()
     }
 
@@ -74,7 +74,7 @@ final class PowerMonitor: NSObject {
     @objc private func handle(_ note: Notification) {
         guard let (reason, active) = workspaceEvents[note.name] ?? distributedEvents[note.name] else { return }
         if active { reasons.insert(reason) } else { reasons.remove(reason) }
-        NSLog("LoopWall: %@ %@", reason, active ? "on" : "off")
+        NSLog("Ondo: %@ %@", reason, active ? "on" : "off")
         onChange?()
     }
 

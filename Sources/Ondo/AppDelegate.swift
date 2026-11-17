@@ -28,11 +28,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     func applicationDidFinishLaunching(_ notification: Notification) {
         if let id = Bundle.main.bundleIdentifier,
            NSRunningApplication.runningApplications(withBundleIdentifier: id).contains(where: { $0 != .current }) {
-            NSLog("LoopWall: já existe outra instância rodando; encerrando esta")
+            NSLog("Ondo: já existe outra instância rodando; encerrando esta")
             NSApp.terminate(nil)
             return
         }
-        if ProcessInfo.processInfo.environment["LOOPWALL_CHECK_LOGIN"] != nil { return checkLoginItem() }
+        if ProcessInfo.processInfo.environment["ONDO_CHECK_LOGIN"] != nil { return checkLoginItem() }
 
         statusMenu = StatusMenu(app: self)
         power.onChange = { [weak self] in self?.updatePlayback() }
@@ -43,11 +43,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         NotificationCenter.default.addObserver(self, selector: #selector(screensChanged),
                                                name: NSApplication.didChangeScreenParametersNotification, object: nil)
         screensChanged()
+        // Opção desligada (inclusive vindo da 1.1, que trocava sempre): devolve o fundo original.
+        if !Preferences.stillAsSystemWallpaper { SystemWallpaper.restoreAll() }
         // Fora do applicationDidFinishLaunching, para um eventual alerta não rodar durante o launch.
         DispatchQueue.main.async { [self] in restoreSavedFiles() }
     }
 
-    /// `open -a LoopWall arquivo.gif`, arrastar para o ícone do app ou para o ícone na barra de menus.
+    /// `open -a Ondo arquivo.gif`, arrastar para o ícone do app ou para o ícone na barra de menus.
     func application(_ application: NSApplication, open urls: [URL]) {
         if let url = urls.first { open(url) }
     }
@@ -68,6 +70,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                 refreshScreens()
                 return showError("Não foi possível abrir \"\(url.lastPathComponent)\"", error)
             }
+            Preferences.addRecent(url)
             if let screen {
                 screenURLs[screen] = url
                 Preferences.saveFile(url, screen: screen)
@@ -111,6 +114,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                 missing.append(controllers.first { $0.uuid == screen }?.name ?? "outro monitor")
             }
         }
+        // Primeira vez com a lista de recentes: começa com o que já está em uso.
+        if Preferences.recentFiles().isEmpty {
+            for url in [defaultURL].compactMap({ $0 }) + screenURLs.values { Preferences.addRecent(url) }
+        }
         refreshScreens()
         if !missing.isEmpty {
             showError("Arquivo não encontrado", LoadError.missing(missing.joined(separator: ", ")))
@@ -132,7 +139,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                     : try await Task.detached(priority: .userInitiated) { try GIFRenderer(url: url, maxPixelSize: maxPixel) }.value
                 if media[url] == nil {
                     media[url] = Media(renderer: renderer, scopedURL: accessing ? url : nil)
-                    NSLog("LoopWall: loaded %@", url.path)
+                    NSLog("Ondo: loaded %@", url.path)
                 } else if accessing {
                     url.stopAccessingSecurityScopedResource() // carregado em paralelo por outro caminho
                 }
@@ -153,7 +160,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             guard let url = url(for: c.uuid) else { c.hide(); continue }
             if let m = media[url] {
                 if c.renderer !== m.renderer {
-                    NSLog("LoopWall: %@ -> %@", c.name, url.lastPathComponent)
+                    NSLog("Ondo: %@ -> %@", c.name, url.lastPathComponent)
                     c.show(m.renderer, fit: fit)
                     SystemWallpaper.apply(url, screen: c.uuid, fit: fit)
                 }
@@ -212,6 +219,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private(set) var allPaused = false
 
     // MARK: - Janelas e reprodução
+
+    func setStillAsSystemWallpaper(_ on: Bool) {
+        Preferences.stillAsSystemWallpaper = on
+        guard on else { return SystemWallpaper.restoreAll() }
+        for c in controllers {
+            if let url = url(for: c.uuid), c.hasMedia { SystemWallpaper.apply(url, screen: c.uuid, fit: Preferences.fitMode) }
+        }
+    }
 
     func setSyncScreens(_ on: Bool) {
         Preferences.syncScreens = on
@@ -272,14 +287,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         let log = statusLines.joined(separator: " | ")
         if log != lastLog {
             lastLog = log
-            NSLog("LoopWall: %@", log)
+            NSLog("Ondo: %@", log)
         }
     }
 
     // MARK: - Erros e teste
 
     func showError(_ title: String, _ error: Error) {
-        NSLog("LoopWall: erro: %@ — %@", title, error.localizedDescription)
+        NSLog("Ondo: erro: %@ — %@", title, error.localizedDescription)
         if #available(macOS 14.0, *) { NSApp.activate() } else { NSApp.activate(ignoringOtherApps: true) }
         let alert = NSAlert()
         alert.messageText = title
@@ -289,7 +304,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         alert.runModal()
     }
 
-    /// `LOOPWALL_CHECK_LOGIN=1`: registra e desfaz o item de login, imprime o status e sai (scripts/smoke.sh --login).
+    /// `ONDO_CHECK_LOGIN=1`: registra e desfaz o item de login, imprime o status e sai (scripts/smoke.sh --login).
     private func checkLoginItem() {
         let service = SMAppService.mainApp
         let before = service.status

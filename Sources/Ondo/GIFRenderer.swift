@@ -101,6 +101,7 @@ final class GIFRenderer: Renderer, @unchecked Sendable {
 
     func makeLayer() -> CALayer {
         let layer = CALayer()
+        layer.backgroundColor = NSColor.black.cgColor // GIF com transparência não deixa o arquivo anterior aparecer por baixo
         show(frames, on: layer, name: Self.sourceName)
         return layer
     }
@@ -122,7 +123,7 @@ final class GIFRenderer: Renderer, @unchecked Sendable {
     }
 
     private static let sourceName = "source"
-    private static let scaleQueue = DispatchQueue(label: "LoopWall.gif-scale", qos: .utility)
+    private static let scaleQueue = DispatchQueue(label: "Ondo.gif-scale", qos: .utility)
 
     func layout(_ layer: CALayer, in bounds: CGRect, fit: FitMode, scale: CGFloat) {
         layer.frame = bounds

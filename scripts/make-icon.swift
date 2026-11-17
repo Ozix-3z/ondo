@@ -1,45 +1,49 @@
-// Gera Resources/AppIcon.icns (desenho próprio: degradê + laço com seta + play).
+// Gera Resources/AppIcon.icns: onda feita de caracteres ASCII em âmbar sobre preto (desenho próprio).
 // Uso: swift scripts/make-icon.swift   (precisa de sips e iconutil, que vêm com o macOS)
 import AppKit
+import CoreText
 
 let size = 1024
+let space = CGColorSpace(name: CGColorSpace.sRGB)!
 let ctx = CGContext(data: nil, width: size, height: size, bitsPerComponent: 8, bytesPerRow: 0,
-                    space: CGColorSpace(name: CGColorSpace.sRGB)!,
-                    bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue)!
+                    space: space, bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue)!
 
-// Fundo: quadrado arredondado na grade de ícones do macOS (824 px com margem de 100).
+// Fundo: quadrado arredondado na grade de ícones do macOS (824 px com margem de 100), preto com vinheta.
 let card = CGRect(x: 100, y: 100, width: 824, height: 824)
 ctx.addPath(CGPath(roundedRect: card, cornerWidth: 185, cornerHeight: 185, transform: nil))
 ctx.clip()
-let colors = [CGColor(srgbRed: 0.36, green: 0.17, blue: 0.88, alpha: 1), CGColor(srgbRed: 0.10, green: 0.60, blue: 1.00, alpha: 1)]
-let gradient = CGGradient(colorsSpace: CGColorSpace(name: CGColorSpace.sRGB)!, colors: colors as CFArray, locations: [0, 1])!
-ctx.drawLinearGradient(gradient, start: CGPoint(x: 100, y: 924), end: CGPoint(x: 924, y: 100), options: [])
+let vignette = CGGradient(colorsSpace: space, colors: [CGColor(srgbRed: 0.10, green: 0.09, blue: 0.08, alpha: 1),
+                                                       CGColor(srgbRed: 0.02, green: 0.02, blue: 0.02, alpha: 1)] as CFArray,
+                          locations: [0, 1])!
+ctx.drawRadialGradient(vignette, startCenter: CGPoint(x: 512, y: 512), startRadius: 0,
+                       endCenter: CGPoint(x: 512, y: 512), endRadius: 600, options: [])
 
-// Laço: arco de 300° (anti-horário, de 100° até 400°) com ponta de seta no fim.
-let center = CGPoint(x: 512, y: 512), radius: CGFloat = 250
-let start = CGFloat(100) * .pi / 180, end = CGFloat(40) * .pi / 180
-ctx.setStrokeColor(.white)
-ctx.setLineWidth(72)
-ctx.setLineCap(.round)
-ctx.addArc(center: center, radius: radius, startAngle: start, endAngle: end + 2 * .pi, clockwise: false)
-ctx.strokePath()
-
-let tip = CGPoint(x: center.x + radius * cos(end), y: center.y + radius * sin(end))
-let forward = CGPoint(x: -sin(end), y: cos(end)) // tangente no sentido anti-horário
-let outward = CGPoint(x: cos(end), y: sin(end))
-ctx.setFillColor(.white)
-ctx.move(to: CGPoint(x: tip.x + forward.x * 95, y: tip.y + forward.y * 95))
-ctx.addLine(to: CGPoint(x: tip.x + outward.x * 95 - forward.x * 20, y: tip.y + outward.y * 95 - forward.y * 20))
-ctx.addLine(to: CGPoint(x: tip.x - outward.x * 95 - forward.x * 20, y: tip.y - outward.y * 95 - forward.y * 20))
-ctx.closePath()
-ctx.fillPath()
-
-// Play no centro.
-ctx.move(to: CGPoint(x: 455, y: 410))
-ctx.addLine(to: CGPoint(x: 455, y: 614))
-ctx.addLine(to: CGPoint(x: 630, y: 512))
-ctx.closePath()
-ctx.fillPath()
+// Onda: cada célula vira um caractere da rampa, conforme a distância até a curva.
+let ramp = Array(" .:-=+*#%@")
+let n = 15
+let cell = card.width / CGFloat(n)
+let font = CTFontCreateWithName("Menlo-Bold" as CFString, cell * 0.92, nil)
+ctx.setShadow(offset: .zero, blur: 22, color: CGColor(srgbRed: 1, green: 0.62, blue: 0.1, alpha: 0.55)) // brilho
+for row in 0..<n {
+    for col in 0..<n {
+        let x = (Double(col) + 0.5) / Double(n), y = (Double(row) + 0.5) / Double(n)
+        let curve = 0.58 + 0.15 * sin(2 * .pi * x + 0.3)        // onda principal: crista, vale, crista
+        let echo = 0.30 + 0.08 * sin(2 * .pi * x + 1.5)          // onda mais fraca embaixo, como água
+        let band = exp(-pow((y - curve) / 0.085, 2)) + 0.45 * exp(-pow((y - echo) / 0.06, 2))
+        let grain = 0.06 * sin(x * 23 + y * 17) // textura leve fora das faixas
+        let v = min(0.999, max(0, band + grain))
+        let index = Int(v * Double(ramp.count))
+        guard index > 0 else { continue }
+        let alpha = 0.35 + 0.65 * Double(index) / Double(ramp.count - 1)
+        let color = CGColor(srgbRed: 1, green: 0.69, blue: 0.13, alpha: alpha)
+        let line = CTLineCreateWithAttributedString(NSAttributedString(string: String(ramp[index]),
+                                                                       attributes: [.font: font, .foregroundColor: color]))
+        let width = CTLineGetTypographicBounds(line, nil, nil, nil)
+        ctx.textPosition = CGPoint(x: card.minX + CGFloat(col) * cell + (cell - width) / 2,
+                                   y: card.minY + CGFloat(row) * cell + cell * 0.22)
+        CTLineDraw(line, ctx)
+    }
+}
 
 // 1024 px -> iconset (16…512 @1x/@2x) -> .icns
 let root = URL(fileURLWithPath: CommandLine.arguments[0]).deletingLastPathComponent().deletingLastPathComponent()

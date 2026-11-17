@@ -1,5 +1,5 @@
 #!/bin/bash
-# Teste automático do LoopWall: builda, roda uma cópia isolada (bundle ID próprio, sem mexer nas suas
+# Teste automático do Ondo: builda, roda uma cópia isolada (bundle ID próprio, sem mexer nas suas
 # preferências nem no fundo do sistema) e confere janelas, formatos, memória, leaks, CPU, alerta e instância única.
 # Uso: scripts/smoke.sh [--login]   (--login também testa "Abrir no login"; o macOS mostra um aviso de item de login)
 set -uo pipefail
@@ -23,12 +23,12 @@ echo "não é uma imagem" > "$M/broken.gif"
 
 echo "== build"
 ./build.sh >/dev/null 2>&1 || { echo "  FALHA  build (rode ./build.sh para ver o erro)"; exit 1; }
-ok "build ($(lipo -archs build/LoopWall.app/Contents/MacOS/LoopWall))"
+ok "build ($(lipo -archs build/Ondo.app/Contents/MacOS/Ondo))"
 
 TMP=$(mktemp -d)
-APP="$TMP/LoopWallSmoke.app"
-ID=app.loopwall.smoketest
-cp -R build/LoopWall.app "$APP"
+APP="$TMP/OndoSmoke.app"
+ID=app.ondo.smoketest
+cp -R build/Ondo.app "$APP"
 /usr/libexec/PlistBuddy -c "Set :CFBundleIdentifier $ID" "$APP/Contents/Info.plist"
 codesign --force --sign - "$APP" 2>/dev/null
 defaults delete "$ID" >/dev/null 2>&1
@@ -43,9 +43,9 @@ print(mine.filter { $0 == Int(CGWindowLevelForKey(.desktopWindow)) }.count, NSSc
 SWIFT
 swiftc -o "$TMP/win" "$TMP/win.swift" 2>/dev/null
 
-LOOPWALL_SMOKE=1 "$APP/Contents/MacOS/LoopWall" >"$TMP/log" 2>&1 &
+ONDO_SMOKE=1 "$APP/Contents/MacOS/Ondo" >"$TMP/log" 2>&1 &
 PID=$!
-trap 'kill $PID 2>/dev/null; cp "$TMP/log" build/smoke-last.log 2>/dev/null; defaults delete $ID >/dev/null 2>&1; rm -rf "$TMP"' EXIT
+trap 'kill $PID 2>/dev/null; cp "$TMP/log" build/smoke-last.log 2>/dev/null; defaults delete $ID >/dev/null 2>&1; rm -f ~/Library/Preferences/$ID.plist; rm -rf "$TMP"' EXIT
 sleep 2
 # Abre o arquivo no app e espera (até 10 s) o log dizer que carregou; falha se não carregar.
 use() {
@@ -81,7 +81,7 @@ PCT=$(echo "$A $B" | awk '{ printf "%.2f", ($2 - $1) / 20 * 100 }')
 check "CPU < 1% em 20 s com o GIF (${PCT}%)" "awk 'BEGIN { exit !($PCT < 1) }'"
 
 echo "== robustez"
-LOOPWALL_SMOKE=1 "$APP/Contents/MacOS/LoopWall" >/dev/null 2>&1 &
+ONDO_SMOKE=1 "$APP/Contents/MacOS/Ondo" >/dev/null 2>&1 &
 SECOND=$!
 sleep 3
 check "segunda instância encerra sozinha" "! kill -0 $SECOND 2>/dev/null"
@@ -92,11 +92,14 @@ sleep 1.5
 read -r _ _ ALERTS <<<"$("$TMP/win" "$PID")"
 check "arquivo corrompido mostra alerta" "[ '${ALERTS:-0}' -ge 1 ]"
 check "app continua rodando depois do erro" "kill -0 $PID 2>/dev/null"
+EXPECTED=3; [ -f "$M/test.webp" ] && EXPECTED=4 # gif, png, mp4 (+ webp): sem repetir e sem o corrompido
+RECENTS=$(defaults read "$ID" recentFiles 2>/dev/null | grep -c "length =")
+check "recentes: $RECENTS arquivos (esperado $EXPECTED)" "[ '$RECENTS' = '$EXPECTED' ]"
 
 if [ "${1:-}" = "--login" ]; then
     echo "== abrir no login"
     kill "$PID" 2>/dev/null; sleep 1 # senão a trava de instância única encerra a checagem
-    OUT=$(LOOPWALL_CHECK_LOGIN=1 "$APP/Contents/MacOS/LoopWall" 2>/dev/null)
+    OUT=$(ONDO_CHECK_LOGIN=1 "$APP/Contents/MacOS/Ondo" 2>/dev/null)
     echo "         $OUT  (0=desligado 1=ligado 2=precisa aprovar)"
     check "registrar e desfazer o item de login" "echo '$OUT' | grep -qE 'registrado=(1|2) depois=0'"
 fi
