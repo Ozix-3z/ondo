@@ -33,7 +33,7 @@ No menu:
 - **Pausar / Continuar** (⌘P).
 - **Ajuste:** Preencher, Ajustar, Esticar ou Centralizar. Só muda algo visível quando a proporção do arquivo é diferente da tela.
 - **Sincronizar monitores:** monitores com o mesmo arquivo mostram o mesmo quadro. Ao voltar de uma pausa, o monitor entra no ponto em que o outro está.
-- **Pausar com app em foco:** só no monitor do app, em todos, ou nunca.
+- **Pausar com app em foco:** só nos monitores onde o app em foco tem janela, em todos, ou nunca. Janelas minimizadas no Stage Manager não contam.
 - **Pausar na bateria**, **Abrir no login**, **Sobre** e **Sair**.
 
 Detalhes:

@@ -274,14 +274,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         let battery = Preferences.pauseOnBattery && power.onBattery
         let globalReason: String? = userPaused ? "pausado por você"
             : power.reasons.sorted().first.map(PowerMonitor.title) ?? (battery ? "na bateria" : nil)
-        let focused = focus.focusedScreenFrame
+        let focused = focus.focusedScreenFrames
         var states: [(name: String, reason: String?)] = []
         for c in controllers where c.hasMedia {
             let byFocus: Bool
             switch Preferences.focusPause {
             case .off: byFocus = false
-            case .screen: byFocus = focused == c.frame
-            case .all: byFocus = focused != nil
+            case .screen: byFocus = focused.contains(c.frame)
+            case .all: byFocus = !focused.isEmpty
             }
             let reason = globalReason ?? (byFocus ? "app em foco" : c.isVisible ? nil : "coberto por janelas")
             c.setPaused(reason != nil, synced: Preferences.syncScreens)
@@ -301,7 +301,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         let log = statusLines.joined(separator: " | ")
         if log != lastLog {
             lastLog = log
-            NSLog("Ondo: %@", log)
+            NSLog("Ondo: %@ [foco: %@]", log, NSWorkspace.shared.frontmostApplication?.localizedName ?? "-")
         }
     }
 

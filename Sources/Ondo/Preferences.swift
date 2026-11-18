@@ -38,7 +38,7 @@ enum FocusPause: String, CaseIterable {
     var title: String {
         switch self {
         case .off: return "Não pausar"
-        case .screen: return "Só no monitor do app"
+        case .screen: return "Só nos monitores do app"
         case .all: return "Em todos os monitores"
         }
     }
