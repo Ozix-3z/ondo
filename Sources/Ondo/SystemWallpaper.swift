@@ -6,8 +6,9 @@ import UniformTypeIdentifiers
 
 /// Põe um quadro parado do wallpaper animado como fundo do sistema, para a tela de bloqueio,
 /// o Mission Control e o desktop com o app fechado combinarem. Guarda o fundo original para restaurar.
-/// Opcional (menu "Quadro como fundo do sistema"). Limites do macOS: `setDesktopImageURL` só muda o Space
-/// atual de cada monitor, e o degradê da barra de menus só acompanha o novo fundo depois de trocar de Space.
+/// Opcional (menu "Tela de bloqueio"). Limites do macOS: `setDesktopImageURL` só muda o Space atual de cada
+/// monitor, e o degradê da barra de menus é re-amostrado com atraso; trocas seguidas são agrupadas e ignoradas
+/// pelo sistema, por isso as trocas aqui esperam a escolha assentar e saem uma de cada vez.
 @MainActor
 enum SystemWallpaper {
     /// O teste automático (scripts/smoke.sh) não pode mexer no fundo do usuário.
@@ -20,15 +21,43 @@ enum SystemWallpaper {
         guard enabled, Preferences.stillAsSystemWallpaper, let screen = screen(uuid) else { return }
         saveOriginalIfNeeded(screen)
         let png = stillURL(for: source, screen: uuid)
-        if FileManager.default.fileExists(atPath: png.path) { return set(png, uuid: uuid, fit: fit) }
+        if FileManager.default.fileExists(atPath: png.path) { return schedule(png, uuid: uuid, fit: fit) }
         Task.detached(priority: .utility) {
             guard let image = await still(of: source), write(image, to: png) else { return }
-            await set(png, uuid: uuid, fit: fit)
+            await schedule(png, uuid: uuid, fit: fit)
+        }
+    }
+
+    // MARK: - Trocas agrupadas
+
+    private static var pending: [String: (png: URL, fit: FitMode)] = [:]
+    private static var debounce: Timer?
+
+    /// Espera 2 s sem novas trocas (você pode estar passando pelos Recentes) antes de mexer no fundo.
+    private static func schedule(_ png: URL, uuid: String, fit: FitMode) {
+        pending[uuid] = (png, fit)
+        debounce?.invalidate()
+        debounce = Timer.scheduledTimer(withTimeInterval: 2, repeats: false) { _ in
+            MainActor.assumeIsolated { flush(staggered: true) }
+        }
+    }
+
+    /// Aplica o que estiver pendente. Escalonado: um monitor por segundo, para o macOS não descartar.
+    /// Sem escalonar: na hora de bloquear, dormir, desligar ou sair.
+    static func flush(staggered: Bool = false) {
+        debounce?.invalidate()
+        debounce = nil
+        let items = pending
+        pending.removeAll()
+        for (i, item) in items.sorted(by: { $0.key < $1.key }).enumerated() {
+            guard staggered, i > 0 else { set(item.value.png, uuid: item.key, fit: item.value.fit); continue }
+            DispatchQueue.main.asyncAfter(deadline: .now() + Double(i)) { set(item.value.png, uuid: item.key, fit: item.value.fit) }
         }
     }
 
     /// Volta ao fundo que o monitor tinha antes do Ondo e apaga os quadros gerados.
     static func restoreOriginal(screen uuid: String) {
+        pending[uuid] = nil // troca agendada não pode voltar depois de restaurar
         guard enabled, let original = Preferences.originalWallpaper(screen: uuid), let screen = screen(uuid) else { return }
         do {
             try NSWorkspace.shared.setDesktopImageURL(original.url, for: screen, options: [
@@ -71,13 +100,24 @@ enum SystemWallpaper {
         return folder.appendingPathComponent("still-\(uuid)-\(hash).png")
     }
 
-    private static func set(_ png: URL, uuid: String, fit: FitMode) {
+    private static func set(_ png: URL, uuid: String, fit: FitMode, nudge: Bool = true) {
         guard let screen = screen(uuid) else { return }
         do {
             try NSWorkspace.shared.setDesktopImageURL(png, for: screen, options: options(fit))
             removeStills(screen: uuid, keeping: png)
         } catch {
-            NSLog("Ondo: não deu para definir o fundo do sistema: %@", error.localizedDescription)
+            return NSLog("Ondo: não deu para definir o fundo do sistema: %@", error.localizedDescription)
+        }
+        guard nudge else { return }
+        // ponytail: o macOS às vezes não recalcula a cor da barra de menus depois da troca (só no Mission Control).
+        // Reaplicar uma cópia com outro nome 15 s depois, quando ele já terminou a troca anterior, força o recálculo.
+        DispatchQueue.main.asyncAfter(deadline: .now() + 15) {
+            guard Preferences.stillAsSystemWallpaper, pending[uuid] == nil, let s = Self.screen(uuid),
+                  NSWorkspace.shared.desktopImageURL(for: s) == png else { return } // trocou ou restaurou nesse meio-tempo
+            let twin = png.deletingPathExtension().appendingPathExtension("r.png")
+            try? FileManager.default.removeItem(at: twin)
+            guard (try? FileManager.default.copyItem(at: png, to: twin)) != nil else { return }
+            set(twin, uuid: uuid, fit: fit, nudge: false)
         }
     }
 

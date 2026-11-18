@@ -101,10 +101,10 @@ final class StatusMenu: NSObject, NSMenuDelegate, NSWindowDelegate {
         let sync = entry("Sincronizar monitores", #selector(toggleSync))
         sync.state = Preferences.syncScreens ? .on : .off
         menu.addItem(sync)
-        let still = entry("Quadro como fundo do sistema", #selector(toggleStillAsSystemWallpaper))
+        let still = entry("Tela de bloqueio", #selector(toggleStillAsSystemWallpaper))
         still.state = Preferences.stillAsSystemWallpaper ? .on : .off
-        still.toolTip = "Tela de bloqueio e Mission Control mostram um quadro do wallpaper. "
-            + "A faixa da barra de menus só acompanha depois de trocar de Space ou abrir o Mission Control."
+        still.toolTip = "Usa um quadro parado do wallpaper como fundo do sistema: aparece na tela de bloqueio, "
+            + "no login (sem mostrar o fundo antigo antes do Ondo abrir) e no Mission Control."
         menu.addItem(still)
         menu.addItem(.separator())
 

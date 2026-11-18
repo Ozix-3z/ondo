@@ -40,8 +40,8 @@ Detalhes:
 
 - **Pausa automática:** acontece com a tela bloqueada, o monitor ou o Mac em repouso, o protetor de tela, o modo Pouca Energia, ou quando janelas cobrem o monitor. Pausar e voltar desacelera e acelera suavemente, e a troca de arquivo usa crossfade.
 - **Telas não-Retina:** os GIFs são redimensionados com Lanczos para o tamanho exato da tela, o que deixa a imagem mais nítida. Isso custa memória extra (até 256 MB por monitor).
-- **Quadro como fundo do sistema** (opção do menu, desligada por padrão): põe um quadro parado do arquivo como fundo do sistema, para combinar na tela de bloqueio, no Mission Control e com o app fechado. Ao desligar, ou em **Remover wallpaper**, o fundo original volta. Limites do macOS:
-  - a faixa em degradê atrás da barra de menus é calculada a partir do fundo do sistema e só se atualiza ao trocar de Space ou abrir o Mission Control, então pode ficar clara/escura "atrasada" depois de trocar de arquivo;
+- **Tela de bloqueio** (opção do menu, desligada por padrão): põe um quadro parado do arquivo como fundo do sistema. Ele aparece na tela de bloqueio, no Mission Control e no login: o fundo antigo não aparece antes do Ondo abrir, porque o Ondo começa tocando desse mesmo quadro. Ao desligar, ou em **Remover wallpaper**, o fundo original volta. Limites do macOS:
+  - o degradê atrás da barra de menus é recalculado com atraso (até uns 10 s), e trocas de fundo seguidas são ignoradas pelo sistema; por isso o Ondo espera a escolha assentar (2 s) e troca um monitor por vez. Se ainda ficar atrasado, abrir o Mission Control força o recálculo;
   - só muda o Space atual de cada monitor;
   - fundos aéreos e dinâmicos podem voltar como imagem estática.
 

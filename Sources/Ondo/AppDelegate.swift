@@ -35,7 +35,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         if ProcessInfo.processInfo.environment["ONDO_CHECK_LOGIN"] != nil { return checkLoginItem() }
 
         statusMenu = StatusMenu(app: self)
-        power.onChange = { [weak self] in self?.updatePlayback() }
+        power.onChange = { [weak self] in
+            guard let self else { return }
+            // Bloqueando/dormindo: a tela de bloqueio já tem que mostrar o arquivo atual.
+            if !self.power.reasons.isEmpty { SystemWallpaper.flush() }
+            self.updatePlayback()
+        }
+        NSWorkspace.shared.notificationCenter.addObserver(self, selector: #selector(flushSystemWallpaper),
+                                                          name: NSWorkspace.willPowerOffNotification, object: nil)
         power.start()
         focus.onChange = { [weak self] in self?.updatePlayback() }
         focus.start()
@@ -48,6 +55,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         // Fora do applicationDidFinishLaunching, para um eventual alerta não rodar durante o launch.
         DispatchQueue.main.async { [self] in restoreSavedFiles() }
     }
+
+    @objc private func flushSystemWallpaper() { SystemWallpaper.flush() }
+
+    func applicationWillTerminate(_ notification: Notification) { SystemWallpaper.flush() }
 
     /// `open -a Ondo arquivo.gif`, arrastar para o ícone do app ou para o ícone na barra de menus.
     func application(_ application: NSApplication, open urls: [URL]) {
@@ -246,7 +257,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         guard signature != screenSignature else { return }
         screenSignature = signature
         for c in controllers { c.close() }
-        controllers = NSScreen.screens.map { screen in
+        // ONDO_ONLY_SCREEN=<índice>: só para medição (scripts/bench.sh), usa um monitor só.
+        let only = ProcessInfo.processInfo.environment["ONDO_ONLY_SCREEN"].flatMap(Int.init)
+        let screens = only.flatMap { NSScreen.screens.indices.contains($0) ? [NSScreen.screens[$0]] : nil } ?? NSScreen.screens
+        controllers = screens.map { screen in
             WallpaperWindowController(screen: screen) { [weak self] in self?.updatePlayback() }
         }
         focus.refresh()
