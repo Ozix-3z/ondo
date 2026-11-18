@@ -33,10 +33,12 @@ No menu:
 - **Pausar / Continuar** (⌘P).
 - **Ajuste:** Preencher, Ajustar, Esticar ou Centralizar. Só muda algo visível quando a proporção do arquivo é diferente da tela.
 - **Sincronizar monitores:** monitores com o mesmo arquivo mostram o mesmo quadro. Ao voltar de uma pausa, o monitor entra no ponto em que o outro está.
-- **Pausar com app em foco:** só nos monitores onde o app em foco tem janela, em todos, ou nunca. Janelas minimizadas no Stage Manager não contam.
-- **Pausar com vídeo tocando** (ligado): pausa os monitores onde um app está tocando vídeo, como uma live, o YouTube ou uma chamada. Detecta pela trava que o app usa para a tela não apagar enquanto o vídeo roda.
-- **Pausar com música tocando** (desligado): pausa todos os monitores enquanto algum app toca som sem vídeo (Spotify, Música, podcast). Apps que mantêm a saída de áudio sempre aberta, como alguns jogos e apps de chamada, também contam.
-- **Pausar na bateria**, **Abrir no login**, **Sobre** e **Sair**.
+- **Pausar automaticamente** (submenu):
+  - **Com app em foco:** só nos monitores onde o app em foco tem janela, em todos, ou nunca. Janelas minimizadas no Stage Manager não contam.
+  - **Com vídeo tocando** (ligado): pausa os monitores onde um app está tocando vídeo, como uma live, o YouTube ou uma chamada. Detecta pela trava que o app usa para a tela não apagar enquanto o vídeo roda.
+  - **Com música tocando** (desligado): pausa todos os monitores enquanto algum app toca som sem vídeo (Spotify, Música, podcast). Apps que mantêm a saída de áudio sempre aberta, como alguns jogos e apps de chamada, também contam.
+  - **Na bateria.**
+- **Abrir no login**, **Sobre** e **Sair**.
 
 Detalhes:
 

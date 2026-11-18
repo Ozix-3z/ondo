@@ -108,22 +108,33 @@ final class StatusMenu: NSObject, NSMenuDelegate, NSWindowDelegate {
         menu.addItem(still)
         menu.addItem(.separator())
 
-        menu.addItem(choices("Pausar com app em foco",
-                             FocusPause.allCases.map { ($0.title, $0.rawValue, Preferences.focusPause == $0) },
-                             #selector(setFocusPause)))
-        let video = entry("Pausar com vídeo tocando", #selector(toggleVideo))
+        // Pausas automáticas num submenu só: foco (escolha única), vídeo, música e bateria (liga/desliga).
+        let auto = NSMenu()
+        let focusHeader = NSMenuItem(title: "Com app em foco", action: nil, keyEquivalent: "")
+        focusHeader.isEnabled = false
+        auto.addItem(focusHeader)
+        for mode in FocusPause.allCases {
+            let i = entry(mode.title, #selector(setFocusPause))
+            i.representedObject = mode.rawValue
+            i.state = Preferences.focusPause == mode ? .on : .off
+            i.indentationLevel = 1
+            auto.addItem(i)
+        }
+        auto.addItem(.separator())
+        let video = entry("Com vídeo tocando", #selector(toggleVideo))
         video.state = Preferences.pauseOnVideo ? .on : .off
         video.toolTip = "Pausa os monitores onde um app está tocando vídeo (live, YouTube, chamada)."
-        menu.addItem(video)
-
-        let music = entry("Pausar com música tocando", #selector(toggleMusic))
+        auto.addItem(video)
+        let music = entry("Com música tocando", #selector(toggleMusic))
         music.state = Preferences.pauseOnMusic ? .on : .off
         music.toolTip = "Pausa todos os monitores enquanto algum app toca som sem vídeo (Spotify, Música, podcast)."
-        menu.addItem(music)
-
-        let battery = entry("Pausar na bateria", #selector(toggleBattery))
+        auto.addItem(music)
+        let battery = entry("Na bateria", #selector(toggleBattery))
         battery.state = Preferences.pauseOnBattery ? .on : .off
-        menu.addItem(battery)
+        auto.addItem(battery)
+        let autoItem = NSMenuItem(title: "Pausar automaticamente", action: nil, keyEquivalent: "")
+        autoItem.submenu = auto
+        menu.addItem(autoItem)
 
         let status = SMAppService.mainApp.status
         let login = entry(status == .requiresApproval ? "Abrir no login (aprovar nos Ajustes…)" : "Abrir no login",
