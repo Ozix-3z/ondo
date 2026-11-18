@@ -111,6 +111,16 @@ final class StatusMenu: NSObject, NSMenuDelegate, NSWindowDelegate {
         menu.addItem(choices("Pausar com app em foco",
                              FocusPause.allCases.map { ($0.title, $0.rawValue, Preferences.focusPause == $0) },
                              #selector(setFocusPause)))
+        let video = entry("Pausar com vídeo tocando", #selector(toggleVideo))
+        video.state = Preferences.pauseOnVideo ? .on : .off
+        video.toolTip = "Pausa os monitores onde um app está tocando vídeo (live, YouTube, chamada)."
+        menu.addItem(video)
+
+        let music = entry("Pausar com música tocando", #selector(toggleMusic))
+        music.state = Preferences.pauseOnMusic ? .on : .off
+        music.toolTip = "Pausa todos os monitores enquanto algum app toca som sem vídeo (Spotify, Música, podcast)."
+        menu.addItem(music)
+
         let battery = entry("Pausar na bateria", #selector(toggleBattery))
         battery.state = Preferences.pauseOnBattery ? .on : .off
         menu.addItem(battery)
@@ -270,6 +280,10 @@ final class StatusMenu: NSObject, NSMenuDelegate, NSWindowDelegate {
     @objc private func toggleStillAsSystemWallpaper() {
         app.setStillAsSystemWallpaper(!Preferences.stillAsSystemWallpaper)
     }
+
+    @objc private func toggleVideo() { app.setPauseOnVideo(!Preferences.pauseOnVideo) }
+
+    @objc private func toggleMusic() { app.setPauseOnMusic(!Preferences.pauseOnMusic) }
 
     @objc private func toggleBattery() {
         Preferences.pauseOnBattery.toggle()

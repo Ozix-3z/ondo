@@ -46,7 +46,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         power.start()
         focus.onChange = { [weak self] in self?.updatePlayback() }
         focus.start()
-        focus.isEnabled = Preferences.focusPause != .off
+        updateWatching()
         NotificationCenter.default.addObserver(self, selector: #selector(screensChanged),
                                                name: NSApplication.didChangeScreenParametersNotification, object: nil)
         screensChanged()
@@ -246,7 +246,22 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     func setFocusPause(_ mode: FocusPause) {
         Preferences.focusPause = mode
-        focus.isEnabled = mode != .off // dispara updatePlayback se o monitor em foco mudar
+        updateWatching()
+    }
+
+    func setPauseOnVideo(_ on: Bool) {
+        Preferences.pauseOnVideo = on
+        updateWatching()
+    }
+
+    func setPauseOnMusic(_ on: Bool) {
+        Preferences.pauseOnMusic = on
+        updateWatching()
+    }
+
+    /// Só confere janelas e travas (a cada 2 s) se alguma pausa automática estiver ligada.
+    private func updateWatching() {
+        focus.isEnabled = Preferences.focusPause != .off || Preferences.pauseOnVideo || Preferences.pauseOnMusic
         updatePlayback()
     }
 
@@ -275,6 +290,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         let globalReason: String? = userPaused ? "pausado por você"
             : power.reasons.sorted().first.map(PowerMonitor.title) ?? (battery ? "na bateria" : nil)
         let focused = focus.focusedScreenFrames
+        let video = Preferences.pauseOnVideo ? focus.videoScreenFrames : []
+        let music = Preferences.pauseOnMusic && focus.musicPlaying
         var states: [(name: String, reason: String?)] = []
         for c in controllers where c.hasMedia {
             let byFocus: Bool
@@ -283,7 +300,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             case .screen: byFocus = focused.contains(c.frame)
             case .all: byFocus = !focused.isEmpty
             }
-            let reason = globalReason ?? (byFocus ? "app em foco" : c.isVisible ? nil : "coberto por janelas")
+            let reason = globalReason ?? (byFocus ? "app em foco" : video.contains(c.frame) ? "vídeo tocando"
+                : music ? "música tocando" : c.isVisible ? nil : "coberto por janelas")
             c.setPaused(reason != nil, synced: Preferences.syncScreens)
             states.append((c.name, reason))
         }

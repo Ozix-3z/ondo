@@ -53,6 +53,8 @@ enum Preferences {
         static let originalWallpapers = "originalWallpapers" // [uuid: fundo do sistema antes do Ondo]
         static let fitMode = "fitMode"
         static let pauseOnBattery = "pauseOnBattery"
+        static let pauseOnVideo = "pauseOnVideo"
+        static let pauseOnMusic = "pauseOnMusic"
         static let userPaused = "userPaused"
         static let focusPause = "focusPause"
         static let syncScreens = "syncScreens"
@@ -77,6 +79,18 @@ enum Preferences {
     static var pauseOnBattery: Bool {
         get { defaults.bool(forKey: Key.pauseOnBattery) }
         set { defaults.set(newValue, forKey: Key.pauseOnBattery) }
+    }
+
+    /// Pausa os monitores onde um app tocando vídeo tem janela. Ligado por padrão.
+    static var pauseOnVideo: Bool {
+        get { defaults.object(forKey: Key.pauseOnVideo) as? Bool ?? true }
+        set { defaults.set(newValue, forKey: Key.pauseOnVideo) }
+    }
+
+    /// Pausa todos os monitores enquanto algum app toca som sem vídeo (música, podcast).
+    static var pauseOnMusic: Bool {
+        get { defaults.bool(forKey: Key.pauseOnMusic) }
+        set { defaults.set(newValue, forKey: Key.pauseOnMusic) }
     }
 
     static var focusPause: FocusPause {

@@ -1,10 +1,14 @@
 import AppKit
+import IOKit.pwr_mgt
 
-/// Descobre em quais monitores o app em foco tem janela (vazio = desktop/Finder sem janela, ou desligado).
+/// Descobre em quais monitores o app em foco tem janela, em quais tem janela de um app tocando vídeo,
+/// e se algum app está tocando som sem vídeo (música).
 @MainActor
 final class FocusMonitor: NSObject {
     var onChange: (() -> Void)?
     private(set) var focusedScreenFrames: [CGRect] = []
+    private(set) var videoScreenFrames: [CGRect] = []
+    private(set) var musicPlaying = false
     private var timer: Timer?
 
     func start() {
@@ -33,27 +37,66 @@ final class FocusMonitor: NSObject {
     }
 
     @objc func refresh() {
-        let frames = isEnabled ? currentFrames() : []
-        guard frames != focusedScreenFrames else { return }
-        focusedScreenFrames = frames
+        let me = ProcessInfo.processInfo.processIdentifier
+        let windows = isEnabled ? CGWindowListCopyWindowInfo([.optionOnScreenOnly, .excludeDesktopElements], kCGNullWindowID)
+            as? [[String: Any]] ?? [] : []
+        // Não dá para saber qual janela do app em foco recebe os cliques sem a permissão de Acessibilidade, e a
+        // ordem da lista não ajuda (uma janela em tela cheia num monitor vem sempre na frente das do outro).
+        // Então conta todos os monitores em que o app aparece.
+        let front = NSWorkspace.shared.frontmostApplication?.processIdentifier
+        let focused = screens(of: Set([front].compactMap { $0 }).subtracting([me]), in: windows)
+        let (videoPIDs, soundPIDs) = isEnabled ? Self.playing() : ([], [])
+        let video = screens(of: videoPIDs.subtracting([me]), in: windows)
+        let music = !soundPIDs.subtracting(videoPIDs).subtracting([me]).isEmpty
+        guard focused != focusedScreenFrames || video != videoScreenFrames || music != musicPlaying else { return }
+        focusedScreenFrames = focused
+        videoScreenFrames = video
+        musicPlaying = music
         onChange?()
     }
 
-    /// Todos os monitores com janela do app em foco. Não dá para saber qual janela dele recebe os cliques sem a
-    /// permissão de Acessibilidade, e a ordem da lista não ajuda: uma janela em tela cheia num monitor vem sempre
-    /// na frente das do outro. Então pausa todos os monitores em que o app aparece.
-    private func currentFrames() -> [CGRect] {
-        guard let app = NSWorkspace.shared.frontmostApplication,
-              app.processIdentifier != ProcessInfo.processInfo.processIdentifier,
-              let windows = CGWindowListCopyWindowInfo([.optionOnScreenOnly, .excludeDesktopElements], kCGNullWindowID)
-                as? [[String: Any]],
-              let primary = NSScreen.screens.first
-        else { return [] }
+    /// Quem está tocando, pelas travas de energia (não exige permissão):
+    /// - vídeo: navegadores e players impedem a tela de apagar enquanto o vídeo roda ("Video Wake Lock" no Chrome);
+    /// - som: o coreaudiod segura uma trava "…:output…" em nome de cada processo com saída de áudio ativa.
+    ///   Quem toca costuma ser um processo auxiliar (ex.: "Google Chrome Helper"); conta o app pai.
+    private static func playing() -> (video: Set<pid_t>, sound: Set<pid_t>) {
+        var byProcess: Unmanaged<CFDictionary>?
+        guard IOPMCopyAssertionsByProcess(&byProcess) == kIOReturnSuccess,
+              let dict = byProcess?.takeRetainedValue() as? [NSNumber: [[String: Any]]] else { return ([], []) }
+        var video = Set<pid_t>(), sound = Set<pid_t>()
+        for (pid, assertions) in dict {
+            for a in assertions {
+                let type = a[kIOPMAssertionTypeKey] as? String
+                if type == kIOPMAssertionTypeNoDisplaySleep || type == kIOPMAssertPreventUserIdleDisplaySleep {
+                    video.insert(pid.int32Value)
+                }
+                if (a[kIOPMAssertionNameKey] as? String)?.contains(":output") == true,
+                   let owner = (a["AssertionOnBehalfOfPID"] as? NSNumber)?.int32Value {
+                    sound.insert(appPID(of: owner))
+                }
+            }
+        }
+        return (video, sound)
+    }
 
-        // Posição e PID não exigem permissão de Gravação de Tela (só o título exigiria).
+    /// Sobe pelos processos pais até achar um app (o auxiliar de áudio não é um app).
+    private static func appPID(of pid: pid_t) -> pid_t {
+        var current = pid
+        for _ in 0..<4 where NSRunningApplication(processIdentifier: current)?.bundleURL?.pathExtension != "app" {
+            var info = kinfo_proc(), size = MemoryLayout<kinfo_proc>.size
+            var mib = [CTL_KERN, KERN_PROC, KERN_PROC_PID, current]
+            guard sysctl(&mib, 4, &info, &size, nil, 0) == 0, info.kp_eproc.e_ppid > 1 else { break }
+            current = info.kp_eproc.e_ppid
+        }
+        return current
+    }
+
+    /// Monitores com janela normal desses apps. Posição e PID não exigem permissão de Gravação de Tela.
+    private func screens(of pids: Set<pid_t>, in windows: [[String: Any]]) -> [CGRect] {
+        guard !pids.isEmpty, let primary = NSScreen.screens.first else { return [] }
         var frames: [CGRect] = []
         for w in windows {
-            guard w[kCGWindowOwnerPID as String] as? pid_t == app.processIdentifier,
+            guard let pid = w[kCGWindowOwnerPID as String] as? pid_t, pids.contains(pid),
                   w[kCGWindowLayer as String] as? Int == 0,
                   (w[kCGWindowAlpha as String] as? Double ?? 1) > 0,
                   let dict = w[kCGWindowBounds as String] as? NSDictionary,
