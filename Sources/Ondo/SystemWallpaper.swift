@@ -96,7 +96,7 @@ enum SystemWallpaper {
     private static func stillURL(for source: URL, screen uuid: String) -> URL {
         let date = (try? source.resourceValues(forKeys: [.contentModificationDateKey]).contentModificationDate)?
             .timeIntervalSince1970 ?? 0
-        let hash = SHA256.hash(data: Data("\(source.path)|\(date)|topo-escuro".utf8)).prefix(6).map { String(format: "%02x", $0) }.joined()
+        let hash = SHA256.hash(data: Data("\(source.path)|\(date)".utf8)).prefix(6).map { String(format: "%02x", $0) }.joined()
         return folder.appendingPathComponent("still-\(uuid)-\(hash).png")
     }
 
@@ -138,25 +138,13 @@ enum SystemWallpaper {
         return CGImageSourceCreateImageAtIndex(source, 0, nil)
     }
 
-    /// Grava o quadro com o topo escurecido. A barra de menus escolhe texto preto (véu claro) ou branco (véu escuro)
-    /// pelo topo do fundo do sistema, mas só recalcula no Mission Control: trocar de um arquivo claro para um escuro
-    /// deixava o véu claro preso sobre o wallpaper escuro. Com o topo sempre escuro, o modo nunca muda e não fica preso.
+    /// Grava o quadro como está. Sem escurecer o topo: isso evitava a barra de menus presa no modo claro, mas deixava
+    /// uma faixa preta na tela de bloqueio que piscava ao desbloquear. A barra presa é limite do macOS (só recalcula
+    /// no Mission Control) e não tem como forçar de forma limpa.
     private nonisolated static func write(_ image: CGImage, to url: URL) -> Bool {
         try? FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
-        let w = image.width, h = image.height
-        guard let ctx = CGContext(data: nil, width: w, height: h, bitsPerComponent: 8, bytesPerRow: 0,
-                                  space: CGColorSpace(name: CGColorSpace.sRGB)!,
-                                  bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue),
-              let dest = CGImageDestinationCreateWithURL(url as CFURL, UTType.png.identifier as CFString, 1, nil)
-        else { return false }
-        ctx.draw(image, in: CGRect(x: 0, y: 0, width: w, height: h))
-        // Preto sólido nos 10% de cima, sumindo até 18% (sobra margem se o ajuste cortar o topo da imagem).
-        let black = CGColor(srgbRed: 0, green: 0, blue: 0, alpha: 1), clear = CGColor(srgbRed: 0, green: 0, blue: 0, alpha: 0)
-        let fade = CGGradient(colorsSpace: nil, colors: [black, black, clear] as CFArray, locations: [0, 0.55, 1])!
-        let top = CGFloat(h), bottom = CGFloat(h) * 0.82 // origem do CGContext embaixo
-        ctx.drawLinearGradient(fade, start: CGPoint(x: 0, y: top), end: CGPoint(x: 0, y: bottom), options: [])
-        guard let darkened = ctx.makeImage() else { return false }
-        CGImageDestinationAddImage(dest, darkened, nil)
+        guard let dest = CGImageDestinationCreateWithURL(url as CFURL, UTType.png.identifier as CFString, 1, nil) else { return false }
+        CGImageDestinationAddImage(dest, image, nil)
         return CGImageDestinationFinalize(dest)
     }
 }

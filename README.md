@@ -45,7 +45,7 @@ Detalhes:
 - **Pausa automática:** acontece com a tela bloqueada, o monitor ou o Mac em repouso, o protetor de tela, o modo Pouca Energia, ou quando janelas cobrem o monitor. Pausar e voltar desacelera e acelera suavemente, e a troca de arquivo usa crossfade.
 - **Telas não-Retina:** os GIFs são redimensionados com Lanczos para o tamanho exato da tela, o que deixa a imagem mais nítida. Isso custa memória extra (até 256 MB por monitor).
 - **Tela de bloqueio** (opção do menu, desligada por padrão): põe um quadro parado do arquivo como fundo do sistema. Ele aparece na tela de bloqueio, no Mission Control e no login: o fundo antigo não aparece antes do Ondo abrir, porque o Ondo começa tocando desse mesmo quadro. Ao desligar, ou em **Remover wallpaper**, o fundo original volta. Limites do macOS:
-  - a barra de menus escolhe texto preto (com véu claro) ou branco (com véu escuro) pelo topo do fundo do sistema, e só recalcula no Mission Control. Por isso o quadro gravado tem o topo escurecido: a barra fica sempre no modo escuro e não sobra uma faixa clara sobre um wallpaper escuro depois de trocar de arquivo. Em arquivos claros, a barra ganha um véu escuro suave. Com a opção desligada, a barra segue o fundo original do sistema;
+  - a barra de menus escolhe o modo claro ou escuro pelo topo do fundo do sistema e só recalcula no Mission Control. Ao trocar de um arquivo claro para um escuro, a barra pode ficar clara até você abrir o Mission Control. O quadro é gravado sem alteração, para a tela de bloqueio mostrar o arquivo como ele é;
   - só muda o Space atual de cada monitor;
   - fundos aéreos e dinâmicos podem voltar como imagem estática.
 
