@@ -166,6 +166,25 @@ final class WallpaperWindowController: NSObject {
         apply(fit)
     }
 
+    /// O monitor desligou (tampa fechada): esconde e pausa, mas mantém janela e player para `unpark`.
+    func park() {
+        window.alphaValue = 0
+        window.orderOut(nil)
+        setPaused(true, synced: false)
+    }
+
+    /// O monitor voltou: devolve a janela à tela dele e mostra na hora (a tela ainda está acendendo).
+    /// O `updatePlayback` seguinte retoma o vídeo, sincronizado com os outros monitores.
+    func unpark(on screen: NSScreen, fit: FitMode) {
+        frame = screen.frame
+        scale = screen.backingScaleFactor
+        window.setFrame(screen.frame, display: false) // o macOS tinha jogado a janela para outro monitor
+        apply(fit)
+        guard hasMedia else { return }
+        window.alphaValue = 1
+        window.orderFront(nil)
+    }
+
     func apply(_ fit: FitMode) {
         guard let renderer, let mediaLayer, let bounds = window.contentView?.bounds else { return }
         CATransaction.begin()
