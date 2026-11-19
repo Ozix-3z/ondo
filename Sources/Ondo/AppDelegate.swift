@@ -271,15 +271,33 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         let signature = NSScreen.screens.map { "\($0.uuid)|\($0.frame)|\($0.backingScaleFactor)" }.joined(separator: ";")
         guard signature != screenSignature else { return }
         screenSignature = signature
-        for c in controllers { c.close() }
         // ONDO_ONLY_SCREEN=<índice>: só para medição (scripts/bench.sh), usa um monitor só.
         let only = ProcessInfo.processInfo.environment["ONDO_ONLY_SCREEN"].flatMap(Int.init)
         let screens = only.flatMap { NSScreen.screens.indices.contains($0) ? [NSScreen.screens[$0]] : nil } ?? NSScreen.screens
+        // Monitor que continua ligado mantém a janela (só ajusta posição/escala); recriar faria o wallpaper
+        // dele sumir num fade e o vídeo reiniciar toda vez que outro monitor entra ou sai (ex.: tampa do Mac).
+        let firstTime = controllers.isEmpty
+        var old = Dictionary(controllers.map { ($0.uuid, $0) }, uniquingKeysWith: { a, _ in a })
+        var added = false
         controllers = screens.map { screen in
-            WallpaperWindowController(screen: screen) { [weak self] in self?.updatePlayback() }
+            if let kept = old.removeValue(forKey: screen.uuid) {
+                kept.move(to: screen, fit: Preferences.fitMode)
+                return kept
+            }
+            added = true
+            return WallpaperWindowController(screen: screen) { [weak self] in self?.updatePlayback() }
         }
+        for gone in old.values { gone.close() }
+        NSLog("Ondo: monitores: %@", screens.map { "\($0.localizedName) \($0.frame)" }.joined(separator: ", "))
         focus.refresh()
-        refreshScreens()
+        // Monitor que acabou de ligar (ex.: tampa aberta) só começa a tocar 1 s depois: iniciar o player dele no
+        // meio da reconfiguração das telas fazia o vídeo dos outros monitores travar por um instante.
+        // Nesse segundo ele mostra o fundo do sistema (o quadro parado, com "Tela de bloqueio" ligada).
+        if added && !firstTime {
+            DispatchQueue.main.asyncAfter(deadline: .now() + 1) { [weak self] in self?.refreshScreens() }
+        } else {
+            refreshScreens()
+        }
     }
 
     private var lastLog = ""

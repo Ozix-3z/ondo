@@ -26,8 +26,8 @@ extension NSScreen {
 @MainActor
 final class WallpaperWindowController: NSObject {
     private let window: NSWindow
-    private let scale: CGFloat
-    let frame: CGRect // frame do monitor
+    private(set) var scale: CGFloat
+    private(set) var frame: CGRect // frame do monitor
     let uuid: String
     let name: String
     private(set) var renderer: Renderer?
@@ -65,12 +65,25 @@ final class WallpaperWindowController: NSObject {
 
         NotificationCenter.default.addObserver(self, selector: #selector(occlusionChanged),
                                                name: NSWindow.didChangeOcclusionStateNotification, object: window)
+        NotificationCenter.default.addObserver(self, selector: #selector(movedToScreen),
+                                               name: NSWindow.didChangeScreenNotification, object: window)
     }
 
     /// Visível de verdade: na tela e não totalmente coberto por outras janelas.
     var isVisible: Bool { window.isVisible && window.occlusionState.contains(.visible) }
 
-    @objc private func occlusionChanged() { onOcclusionChange() }
+    /// Quando o monitor desta janela some (tampa do Mac fechada), o macOS joga a janela para outro monitor antes de
+    /// avisar que a tela saiu. Sem esconder na hora, ela aparece menor no canto do outro monitor ("fantasma")
+    /// até `screensChanged` fechá-la.
+    @objc private func movedToScreen() {
+        guard let screen = window.screen, screen.uuid != uuid else { return }
+        window.alphaValue = 0
+        window.orderOut(nil)
+    }
+
+    @objc private func occlusionChanged() {
+        onOcclusionChange()
+    }
 
     private static let fadeDuration = 0.5
 
@@ -141,6 +154,16 @@ final class WallpaperWindowController: NSObject {
             guard let self, self.renderer == nil else { return }
             self.removeMedia()
         }
+    }
+
+    /// O monitor continua ligado, mas mudou de posição, tamanho ou escala (ex.: a tampa do Mac abriu ou fechou
+    /// e o macOS rearrumou as telas). Ajusta a janela no lugar: recriar faria fade e reiniciaria o vídeo.
+    func move(to screen: NSScreen, fit: FitMode) {
+        guard screen.frame != frame || screen.backingScaleFactor != scale else { return }
+        frame = screen.frame
+        scale = screen.backingScaleFactor
+        window.setFrame(screen.frame, display: false)
+        apply(fit)
     }
 
     func apply(_ fit: FitMode) {
