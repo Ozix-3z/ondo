@@ -96,28 +96,17 @@ enum SystemWallpaper {
     private static func stillURL(for source: URL, screen uuid: String) -> URL {
         let date = (try? source.resourceValues(forKeys: [.contentModificationDateKey]).contentModificationDate)?
             .timeIntervalSince1970 ?? 0
-        let hash = SHA256.hash(data: Data("\(source.path)|\(date)".utf8)).prefix(6).map { String(format: "%02x", $0) }.joined()
+        let hash = SHA256.hash(data: Data("\(source.path)|\(date)|topo-escuro".utf8)).prefix(6).map { String(format: "%02x", $0) }.joined()
         return folder.appendingPathComponent("still-\(uuid)-\(hash).png")
     }
 
-    private static func set(_ png: URL, uuid: String, fit: FitMode, nudge: Bool = true) {
+    private static func set(_ png: URL, uuid: String, fit: FitMode) {
         guard let screen = screen(uuid) else { return }
         do {
             try NSWorkspace.shared.setDesktopImageURL(png, for: screen, options: options(fit))
             removeStills(screen: uuid, keeping: png)
         } catch {
-            return NSLog("Ondo: não deu para definir o fundo do sistema: %@", error.localizedDescription)
-        }
-        guard nudge else { return }
-        // ponytail: o macOS às vezes não recalcula a cor da barra de menus depois da troca (só no Mission Control).
-        // Reaplicar uma cópia com outro nome 15 s depois, quando ele já terminou a troca anterior, força o recálculo.
-        DispatchQueue.main.asyncAfter(deadline: .now() + 15) {
-            guard Preferences.stillAsSystemWallpaper, pending[uuid] == nil, let s = Self.screen(uuid),
-                  NSWorkspace.shared.desktopImageURL(for: s) == png else { return } // trocou ou restaurou nesse meio-tempo
-            let twin = png.deletingPathExtension().appendingPathExtension("r.png")
-            try? FileManager.default.removeItem(at: twin)
-            guard (try? FileManager.default.copyItem(at: png, to: twin)) != nil else { return }
-            set(twin, uuid: uuid, fit: fit, nudge: false)
+            NSLog("Ondo: não deu para definir o fundo do sistema: %@", error.localizedDescription)
         }
     }
 
@@ -149,10 +138,25 @@ enum SystemWallpaper {
         return CGImageSourceCreateImageAtIndex(source, 0, nil)
     }
 
+    /// Grava o quadro com o topo escurecido. A barra de menus escolhe texto preto (véu claro) ou branco (véu escuro)
+    /// pelo topo do fundo do sistema, mas só recalcula no Mission Control: trocar de um arquivo claro para um escuro
+    /// deixava o véu claro preso sobre o wallpaper escuro. Com o topo sempre escuro, o modo nunca muda e não fica preso.
     private nonisolated static func write(_ image: CGImage, to url: URL) -> Bool {
         try? FileManager.default.createDirectory(at: url.deletingLastPathComponent(), withIntermediateDirectories: true)
-        guard let dest = CGImageDestinationCreateWithURL(url as CFURL, UTType.png.identifier as CFString, 1, nil) else { return false }
-        CGImageDestinationAddImage(dest, image, nil)
+        let w = image.width, h = image.height
+        guard let ctx = CGContext(data: nil, width: w, height: h, bitsPerComponent: 8, bytesPerRow: 0,
+                                  space: CGColorSpace(name: CGColorSpace.sRGB)!,
+                                  bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue),
+              let dest = CGImageDestinationCreateWithURL(url as CFURL, UTType.png.identifier as CFString, 1, nil)
+        else { return false }
+        ctx.draw(image, in: CGRect(x: 0, y: 0, width: w, height: h))
+        // Preto sólido nos 10% de cima, sumindo até 18% (sobra margem se o ajuste cortar o topo da imagem).
+        let black = CGColor(srgbRed: 0, green: 0, blue: 0, alpha: 1), clear = CGColor(srgbRed: 0, green: 0, blue: 0, alpha: 0)
+        let fade = CGGradient(colorsSpace: nil, colors: [black, black, clear] as CFArray, locations: [0, 0.55, 1])!
+        let top = CGFloat(h), bottom = CGFloat(h) * 0.82 // origem do CGContext embaixo
+        ctx.drawLinearGradient(fade, start: CGPoint(x: 0, y: top), end: CGPoint(x: 0, y: bottom), options: [])
+        guard let darkened = ctx.makeImage() else { return false }
+        CGImageDestinationAddImage(dest, darkened, nil)
         return CGImageDestinationFinalize(dest)
     }
 }
