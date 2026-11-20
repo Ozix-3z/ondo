@@ -1,6 +1,7 @@
 import AppKit
 import QuickLookThumbnailing
 import ServiceManagement
+import Sparkle
 import UniformTypeIdentifiers
 
 /// Ícone na barra de menus. O menu é remontado a cada abertura (e ao vivo enquanto aberto),
@@ -143,6 +144,10 @@ final class StatusMenu: NSObject, NSMenuDelegate, NSWindowDelegate {
         menu.addItem(login)
         menu.addItem(.separator())
 
+        let update = NSMenuItem(title: "Procurar atualizações…",
+                                action: #selector(SPUStandardUpdaterController.checkForUpdates(_:)), keyEquivalent: "")
+        update.target = app.updater
+        menu.addItem(update)
         menu.addItem(entry("Sobre o Ondo", #selector(about)))
         menu.addItem(NSMenuItem(title: "Sair", action: #selector(NSApplication.terminate(_:)), keyEquivalent: "q"))
     }

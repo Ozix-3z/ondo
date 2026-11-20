@@ -1,5 +1,6 @@
 import AppKit
 import ServiceManagement
+import Sparkle
 
 @MainActor
 final class AppDelegate: NSObject, NSApplicationDelegate {
@@ -9,6 +10,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private let power = PowerMonitor()
     private let focus = FocusMonitor()
     private var statusMenu: StatusMenu?
+    let updater = SPUStandardUpdaterController(startingUpdater: true, updaterDelegate: nil, userDriverDelegate: nil)
 
     /// Arquivos carregados. O mesmo arquivo em vários monitores usa o mesmo renderer
     /// (memória uma vez só e relógio compartilhado para sincronizar).

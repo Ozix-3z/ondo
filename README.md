@@ -2,6 +2,10 @@
 
 Wallpaper animado para macOS 13+: GIF, PNG animado (APNG), WebP, HEIC animado, MP4, MOV e M4V. Fica na barra de menus, sem ícone no Dock. Roda em Apple Silicon e Intel.
 
+## Instalar
+
+Baixe o `Ondo-X.Y.Z.dmg` da [última release](https://github.com/ozixhq/ondo/releases/latest) e arraste para Aplicativos. Na primeira abertura o macOS avisa que não pode verificar o app (não é notarizado): abra em Ajustes › Privacidade e Segurança › Abrir Mesmo Assim. Depois disso o app se atualiza sozinho (menu › Procurar atualizações…).
+
 ## Compilar
 
 Precisa das Command Line Tools ou do Xcode (Swift 5.9+).
@@ -10,11 +14,11 @@ Precisa das Command Line Tools ou do Xcode (Swift 5.9+).
 ./build.sh
 ```
 
-Gera `build/Ondo.app` (universal, assinatura ad-hoc). Para instalar:
+Gera `build/Ondo.app` (universal). Assina com o certificado "Ozix Self-Signed" se ele estiver no Keychain, senão ad-hoc.
 
-```bash
-cp -R build/Ondo.app /Applications/
-```
+## Release
+
+Cada push na `main` roda o Release Please (`.github/workflows/release.yml`). Os commits precisam seguir o Conventional Commits (`fix:` → patch, `feat:` → minor, `feat!:` → major); commit fora do padrão não gera versão. O Release Please mantém um PR de release aberto; ao mergear, sai a tag `vX.Y.Z`, e um runner macOS gera o DMG e o `appcast.xml` assinado (`scripts/release.sh`) e anexa os dois na release.
 
 ## Usar
 
