@@ -5,7 +5,7 @@
 set -eu
 cd "$(dirname "$0")/.."
 NAME=Ondo
-REPO=ozixhq/ondo
+REPO=Ozix-3z/ondo
 MIN_OS=13.0
 OUT=build
 VERSION="${VERSION:-$(cat version.txt)}"

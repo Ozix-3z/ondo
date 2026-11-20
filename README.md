@@ -4,7 +4,7 @@ Wallpaper animado para macOS 13+: GIF, PNG animado (APNG), WebP, HEIC animado, M
 
 ## Instalar
 
-Baixe o `Ondo-X.Y.Z.dmg` da [última release](https://github.com/ozixhq/ondo/releases/latest) e arraste para Aplicativos. Na primeira abertura o macOS avisa que não pode verificar o app (não é notarizado): abra em Ajustes › Privacidade e Segurança › Abrir Mesmo Assim. Depois disso o app se atualiza sozinho (menu › Procurar atualizações…).
+Baixe o `Ondo-X.Y.Z.dmg` da [última release](https://github.com/Ozix-3z/ondo/releases/latest) e arraste para Aplicativos. Na primeira abertura o macOS avisa que não pode verificar o app (não é notarizado): abra em Ajustes › Privacidade e Segurança › Abrir Mesmo Assim. Depois disso o app se atualiza sozinho (menu › Procurar atualizações…).
 
 ## Compilar
 
