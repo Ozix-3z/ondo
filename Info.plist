@@ -11,7 +11,7 @@
     <key>CFBundleVersion</key><string>BUILD</string>
     <key>CFBundleIconFile</key><string>AppIcon</string>
     <key>NSHumanReadableCopyright</key><string>Wallpaper animado para macOS.</string>
-    <key>SUFeedURL</key><string>https://github.com/Ozix-3z/ondo/releases/latest/download/appcast.xml</string>
+    <key>SUFeedURL</key><string>https://raw.githubusercontent.com/Ozix-3z/releases/main/ondo/appcast.xml</string>
     <key>SUPublicEDKey</key><string>mY4HDmLVaPOznK3QAGSU+YqEncvpLKByg5WbrEyVMV8=</string>
     <key>SUEnableAutomaticChecks</key><true/>
     <key>LSMinimumSystemVersion</key><string>13.0</string>

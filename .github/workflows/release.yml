@@ -52,5 +52,14 @@ jobs:
         env:
           SPARKLE_ED_KEY: ${{ secrets.SPARKLE_ED_KEY }}
         run: VERSION="${TAG#v}" scripts/release.sh
-      - name: Anexa na release
-        run: gh release upload "$TAG" build/*.dmg build/appcast.xml --clobber
+      - name: Publica no Ozix-3z/releases
+        run: |
+          VERSION="${TAG#v}"
+          PUBLIC="ondo-$TAG"
+          gh release view "$TAG" --json body --jq .body > "$RUNNER_TEMP/notes.md"
+          export GH_TOKEN="${{ secrets.RELEASES_TOKEN }}"
+          gh release create "$PUBLIC" build/*.dmg --repo Ozix-3z/releases --title "Ondo $VERSION" \
+            --notes-file "$RUNNER_TEMP/notes.md" || gh release upload "$PUBLIC" build/*.dmg --repo Ozix-3z/releases --clobber
+          SHA=$(gh api repos/Ozix-3z/releases/contents/ondo/appcast.xml --jq .sha 2>/dev/null || true)
+          gh api -X PUT repos/Ozix-3z/releases/contents/ondo/appcast.xml -f message="Ondo $VERSION" \
+            -f content="$(base64 < build/appcast.xml)" ${SHA:+-f sha=$SHA} >/dev/null

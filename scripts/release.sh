@@ -5,7 +5,7 @@
 set -eu
 cd "$(dirname "$0")/.."
 NAME=Ondo
-REPO=Ozix-3z/ondo
+REPO=Ozix-3z/releases
 MIN_OS=13.0
 OUT=build
 VERSION="${VERSION:-$(cat version.txt)}"
@@ -40,8 +40,8 @@ cat > "$OUT/appcast.xml" <<XML
       <sparkle:version>$BUILD</sparkle:version>
       <sparkle:shortVersionString>$VERSION</sparkle:shortVersionString>
       <sparkle:minimumSystemVersion>$MIN_OS</sparkle:minimumSystemVersion>
-      <sparkle:releaseNotesLink>https://github.com/$REPO/releases/tag/v$VERSION</sparkle:releaseNotesLink>
-      <enclosure url="https://github.com/$REPO/releases/download/v$VERSION/$NAME-$VERSION.dmg" $SIG type="application/octet-stream"/>
+      <sparkle:releaseNotesLink>https://github.com/$REPO/releases/tag/ondo-v$VERSION</sparkle:releaseNotesLink>
+      <enclosure url="https://github.com/$REPO/releases/download/ondo-v$VERSION/$NAME-$VERSION.dmg" $SIG type="application/octet-stream"/>
     </item>
   </channel>
 </rss>

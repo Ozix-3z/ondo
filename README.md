@@ -4,7 +4,7 @@ Wallpaper animado para macOS 13+: GIF, PNG animado (APNG), WebP, HEIC animado, M
 
 ## Instalar
 
-Baixe o `Ondo-X.Y.Z.dmg` da [última release](https://github.com/Ozix-3z/ondo/releases/latest) e arraste para Aplicativos. Na primeira abertura o macOS avisa que não pode verificar o app (não é notarizado): abra em Ajustes › Privacidade e Segurança › Abrir Mesmo Assim. Depois disso o app se atualiza sozinho (menu › Procurar atualizações…).
+Baixe o `Ondo-X.Y.Z.dmg` das [releases da Ozix](https://github.com/Ozix-3z/releases/releases) e arraste para Aplicativos. Na primeira abertura o macOS avisa que não pode verificar o app (não é notarizado): abra em Ajustes › Privacidade e Segurança › Abrir Mesmo Assim. Depois disso o app se atualiza sozinho (menu › Procurar atualizações…).
 
 ## Compilar
 
@@ -18,7 +18,7 @@ Gera `build/Ondo.app` (universal). Assina com o certificado "Ozix Self-Signed" s
 
 ## Release
 
-Cada push na `main` roda o Release Please (`.github/workflows/release.yml`). Os commits precisam seguir o Conventional Commits (`fix:` → patch, `feat:` → minor, `feat!:` → major); commit fora do padrão não gera versão. O Release Please mantém um PR de release aberto; ao mergear, sai a tag `vX.Y.Z`, e um runner macOS gera o DMG e o `appcast.xml` assinado (`scripts/release.sh`) e anexa os dois na release.
+Cada push na `main` roda o Release Please (`.github/workflows/release.yml`). Os commits precisam seguir o Conventional Commits (`fix:` → patch, `feat:` → minor, `feat!:` → major); commit fora do padrão não gera versão. O Release Please mantém um PR de release aberto; ao mergear, sai a tag `vX.Y.Z`, e um runner macOS gera o DMG e o `appcast.xml` assinado (`scripts/release.sh`). O código fica privado; o DMG vai para a release `ondo-vX.Y.Z` do repositório público `Ozix-3z/releases` e o appcast para `ondo/appcast.xml` lá, que é o feed do app. Secrets do repo: `SPARKLE_ED_KEY`, `SIGNING_P12`, `SIGNING_P12_PASSWORD` e `RELEASES_TOKEN` (token fine-grained com Contents: escrita só no `Ozix-3z/releases`).
 
 ## Usar
 
