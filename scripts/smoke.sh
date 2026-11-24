@@ -33,6 +33,9 @@ cp -R build/Ondo.app "$APP"
 /usr/libexec/PlistBuddy -c "Set :CFBundleIdentifier $ID" "$APP/Contents/Info.plist"
 codesign --force --sign - "$APP" 2>/dev/null
 defaults delete "$ID" >/dev/null 2>&1
+# O Mac do CI vem com Acessibilidade › Reduzir movimento ligado, e o Ondo (certo) ficaria pausado o tempo todo.
+# A opção fica desligada no teste, menos na etapa que confere justamente essa pausa.
+defaults write "$ID" respectReduceMotion -bool false
 
 # Janelas do processo: "<no nível do desktop> <monitores> <alertas>" (alerta = janela visível de nível 1…19).
 cat > "$TMP/win.swift" <<'SWIFT'
@@ -146,9 +149,11 @@ ONDO_SMOKE=1 ONDO_FAKE_THERMAL=serious "$APP/Contents/MacOS/Ondo" -AppleLanguage
 for _ in $(seq 30); do grep -q 'Pausado — Mac quente' "$TMP/log" && break; sleep 0.5; done
 check "pausa com o Mac quente" "grep -q 'Pausado — Mac quente' '$TMP/log'"
 kill "$PID" 2>/dev/null; wait "$PID" 2>/dev/null; sleep 1
+defaults write "$ID" respectReduceMotion -bool true
 ONDO_SMOKE=1 ONDO_FAKE_REDUCE_MOTION=1 "$APP/Contents/MacOS/Ondo" -AppleLanguages "(pt-BR)" >>"$TMP/log" 2>&1 & PID=$!
 for _ in $(seq 30); do grep -q 'Pausado — Reduzir movimento' "$TMP/log" && break; sleep 0.5; done
 check "pausa com Reduzir movimento" "grep -q 'Pausado — Reduzir movimento' '$TMP/log'"
+defaults write "$ID" respectReduceMotion -bool false
 
 echo "== vídeo otimizado (tamanho da tela e 30 fps, padrão)"
 kill "$PID" 2>/dev/null; wait "$PID" 2>/dev/null; sleep 1
