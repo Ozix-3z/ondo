@@ -74,14 +74,21 @@ check "MP4 carregado" "use test.mp4"
 echo "== trocas e recursos"
 for _ in 1 2 3 4 5; do use test.gif; use test.mp4; done
 use test.gif
-LEAKS=$(leaks "$PID" 2>/dev/null | awk '/leaks for/ { print $3; exit }')
+leaks "$PID" > "$TMP/leaks" 2>/dev/null
+LEAKS=$(awk '/leaks for/ { print $3; exit }' "$TMP/leaks")
 check "0 leaks depois de 10 trocas (${LEAKS:-?})" "[ '${LEAKS:-x}' = '0' ]"
+if [ "${LEAKS:-x}" != 0 ]; then
+    echo "         tipos que vazaram (quantidade, tipo):"
+    awk '/^Leak:/ { print ($6 == "" ? "malloc" : $6 " " $7 " " $8) }' "$TMP/leaks" \
+        | sort | uniq -c | sort -rn | head -15 | sed 's/^/         /'
+fi
 A=$(cpu_seconds); sleep 20; B=$(cpu_seconds)
 PCT=$(echo "$A $B" | awk '{ printf "%.2f", ($2 - $1) / 20 * 100 }')
 check "CPU < 1% em 20 s com o GIF (${PCT}%)" "awk 'BEGIN { exit !($PCT < 1) }'"
 # test.gif tem ~220 MB decodificado: passa do limite de 64 MB e vira vídeo em cache (GIFTranscoder).
 check "GIF grande convertido em vídeo" "grep -q 'convertido em vídeo' '$TMP/log'"
 check "GIF grande reaberto direto do vídeo em cache" "grep -q 'test.gif (vídeo otimizado)' '$TMP/log'"
+echo "         memória depois das trocas: $(footprint_mb) MB"
 
 echo "== robustez"
 ONDO_SMOKE=1 "$APP/Contents/MacOS/Ondo" >/dev/null 2>&1 &
@@ -109,4 +116,8 @@ fi
 
 echo
 if [ "$FAILS" -eq 0 ]; then echo "PASSOU"; else echo "$FAILS FALHA(S) — log do app em build/smoke-last.log"; fi
+if [ "$FAILS" -ne 0 ] && [ -n "${GITHUB_ACTIONS:-}" ]; then
+    echo "== log do app"
+    sed 's/^[0-9-]* [0-9:.]* //' "$TMP/log" | grep 'Ondo' | tail -60
+fi
 exit "$FAILS"
