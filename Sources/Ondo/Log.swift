@@ -4,7 +4,7 @@ import Foundation
 /// para o "Copiar diagnóstico" da aba Sobre. Pode ser chamado de qualquer thread.
 func ondoLog(_ format: String, _ args: CVarArg...) {
     let line = String(format: format, arguments: args)
-    ondoLog("%@", line)
+    NSLog("Ondo: %@", line)
     RecentLog.shared.append(line)
 }
 
