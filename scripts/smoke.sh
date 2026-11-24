@@ -78,9 +78,9 @@ leaks "$PID" > "$TMP/leaks" 2>/dev/null
 LEAKS=$(awk '/leaks for/ { print $3; exit }' "$TMP/leaks")
 check "0 leaks depois de 10 trocas (${LEAKS:-?})" "[ '${LEAKS:-x}' = '0' ]"
 if [ "${LEAKS:-x}" != 0 ]; then
-    echo "         tipos que vazaram (quantidade, tipo):"
-    awk '/^Leak:/ { print ($6 == "" ? "malloc" : $6 " " $7 " " $8) }' "$TMP/leaks" \
-        | sort | uniq -c | sort -rn | head -15 | sed 's/^/         /'
+    echo "         amostra do relatório do leaks:"
+    grep -E '^(Leak|[0-9]+ \(|STACK|ROOT)' "$TMP/leaks" | head -25 | cut -c1-160 | sed 's/^/         /'
+    grep -B2 -A12 'leaks for' "$TMP/leaks" | head -30 | cut -c1-160 | sed 's/^/         | /'
 fi
 A=$(cpu_seconds); sleep 20; B=$(cpu_seconds)
 PCT=$(echo "$A $B" | awk '{ printf "%.2f", ($2 - $1) / 20 * 100 }')

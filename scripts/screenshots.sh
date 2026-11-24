@@ -38,6 +38,7 @@ for mode in light dark; do
         sleep 1.5 # desenho e animações assentarem
         if [ -n "$WIN" ]; then screencapture -x -o -l "$WIN" "$OUT/$mode-$tab.png"; else screencapture -x "$OUT/$mode-$tab.png"; fi
         echo "$OUT/$mode-$tab.png ${WIN:+(janela $WIN)}"
-        kill "$PID"; wait "$PID" 2>/dev/null
+        kill "$PID"; wait "$PID" 2>/dev/null || true
     done
 done
+exit 0
