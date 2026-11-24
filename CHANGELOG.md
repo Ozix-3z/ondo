@@ -1,5 +1,27 @@
 # Changelog
 
+## [1.6.0](https://github.com/Ozix-3z/ondo/compare/v1.5.0...v1.6.0) (2026-11-24)
+
+
+### Features
+
+* boas-vindas na primeira abertura ([c276c69](https://github.com/Ozix-3z/ondo/commit/c276c69c563304e2d358eba88f7ca152f606e5f6))
+* boas-vindas na primeira abertura ([34c4063](https://github.com/Ozix-3z/ondo/commit/34c4063735aca4e2dce51353afeeddc58301c247))
+* coleções, uma pasta de wallpapers que troca sozinha ([e3c820d](https://github.com/Ozix-3z/ondo/commit/e3c820d613741c61a795867515f6aa1a2933a3fd))
+* coleções, uma pasta de wallpapers que troca sozinha ([7066cdc](https://github.com/Ozix-3z/ondo/commit/7066cdcdcefd00f5e58df78f9247602c531e7c22))
+* Ondo em inglês, além do português ([2f7b641](https://github.com/Ozix-3z/ondo/commit/2f7b6418c07ecff6c6f90c255c914cd2d1429831))
+* Ondo em inglês, além do português ([3a8f295](https://github.com/Ozix-3z/ondo/commit/3a8f2951094ebc6b69536af0fbd994af31cea9a0))
+* pausa com o Mac quente e, como opção, com bateria baixa ([604a82f](https://github.com/Ozix-3z/ondo/commit/604a82f2ff05072145150eacaf8d76c52658bb06))
+* pausa com o Mac quente e, como opção, com bateria baixa ([06b5cb2](https://github.com/Ozix-3z/ondo/commit/06b5cb23c13f8140230f4b78ee4040c8d005981c))
+* Reduzir movimento, ⌥-clique para pausar, pasta arrastada vira coleção, diagnóstico e consumo ([be920d2](https://github.com/Ozix-3z/ondo/commit/be920d2abf1c0362bab2c5a24ff426bffba3de64))
+* Reduzir movimento, ⌥-clique para pausar, pasta arrastada vira coleção, diagnóstico e consumo ([f85942a](https://github.com/Ozix-3z/ondo/commit/f85942afcd25d995a0474e2d830b67bfdcb26682))
+
+
+### Bug Fixes
+
+* marcadores i18n-ignore no fim da linha, fora do código ([cd0f6de](https://github.com/Ozix-3z/ondo/commit/cd0f6ded9dfdde7cbde630752811a29a9bc723d0))
+* ondoLog chamava a si mesmo e travava o app ao abrir ([7e4a42c](https://github.com/Ozix-3z/ondo/commit/7e4a42c53c4a48de76ef75e7cd8fbcad2257e2f7))
+
 ## [1.5.0](https://github.com/Ozix-3z/ondo/compare/v1.4.0...v1.5.0) (2026-11-24)
 
 
