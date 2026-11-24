@@ -450,7 +450,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     /// A notificação também chega por coisas que não mudam nada (ex.: Dock); só reconstrói se a
     /// lista de monitores, a posição, o tamanho ou a escala mudou.
     @objc private func screensChanged() {
-        let signature = NSScreen.screens.map { "\($0.uuid)|\($0.frame)|\($0.backingScaleFactor)" } // i18n-ignore.joined(separator: ";")
+        let signature = NSScreen.screens.map { "\($0.uuid)|\($0.frame)|\($0.backingScaleFactor)" }.joined(separator: ";") // i18n-ignore
         guard signature != screenSignature else { return }
         screenSignature = signature
         // ONDO_ONLY_SCREEN=<índice>: só para medição (scripts/bench.sh), usa um monitor só.
