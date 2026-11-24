@@ -14,7 +14,7 @@ final class WelcomeWindowController: NSObject, NSWindowDelegate {
         window = NSWindow(contentViewController: NSHostingController(rootView: WelcomeView(model: model)))
         super.init()
         model.close = { [weak self] in self?.window.performClose(nil) }
-        window.title = "Bem-vindo ao Ondo"
+        window.title = L("Bem-vindo ao Ondo")
         window.styleMask = [.titled, .closable, .fullSizeContentView]
         window.titlebarAppearsTransparent = true
         window.titleVisibility = .hidden
@@ -56,11 +56,12 @@ final class WelcomeModel: ObservableObject {
         let panel = NSOpenPanel()
         panel.canChooseDirectories = true
         panel.canChooseFiles = false
-        panel.prompt = "Usar esta pasta"
+        panel.prompt = L("Usar esta pasta")
         guard panel.runModal() == .OK, let url = panel.url else { return }
         app.collection.setFolder(url)
         let count = app.collection.files().count
-        chosen = "Pasta \(url.lastPathComponent) (\(count == 1 ? "1 arquivo" : "\(count) arquivos"))"
+        chosen = String(format: L("Pasta %@ (%@)"), url.lastPathComponent,
+                        count == 1 ? L("1 arquivo") : String(format: L("%d arquivos"), count))
     }
 
     func setLogin(_ on: Bool) {
@@ -68,7 +69,7 @@ final class WelcomeModel: ObservableObject {
         do {
             if on { try service.register() } else { try service.unregister() }
         } catch {
-            app.showError("Não foi possível alterar \"Abrir no login\"", error)
+            app.showError(L("Não foi possível alterar \"Abrir no login\""), error)
         }
         loginOn = service.status == .enabled
     }
@@ -90,7 +91,7 @@ private struct WelcomeView: View {
 
             VStack(spacing: 12) {
                 Step(number: 1, title: "Escolha um wallpaper",
-                     text: model.chosen.map { "✓ \($0)" } ?? "Um GIF, vídeo ou imagem animada. Ou uma pasta, que troca sozinha.") {
+                     text: model.chosen.map { "✓ " + $0 } ?? "Um GIF, vídeo ou imagem animada. Ou uma pasta, que troca sozinha.") {
                     HStack {
                         Button("Escolher arquivo…") { model.chooseFile() }
                             .buttonStyle(.borderedProminent)
@@ -129,13 +130,13 @@ private struct Step<Control: View>: View {
 
     var body: some View {
         HStack(alignment: .top, spacing: 12) {
-            Text("\(number)")
+            Text("\(number)") // i18n-ignore
                 .font(.system(size: 13, weight: .bold, design: .rounded)).foregroundStyle(.white)
                 .frame(width: 22, height: 22)
                 .background(Circle().fill(Color.accentColor))
             VStack(alignment: .leading, spacing: 8) {
-                Text(LocalizedStringKey(title)).font(.headline)
-                Text(text).font(.callout).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+                Text(L(title)).font(.headline)
+                Text(L(text)).font(.callout).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
                 control
             }
             Spacer(minLength: 0)

@@ -16,8 +16,8 @@ enum MediaCache {
     static func name(for source: URL, _ parameters: String) -> String {
         let date = (try? source.resourceValues(forKeys: [.contentModificationDateKey]).contentModificationDate)?
             .timeIntervalSince1970 ?? 0
-        let key = "\(source.path)|\(date)|\(parameters)"
-        return SHA256.hash(data: Data(key.utf8)).prefix(10).map { String(format: "%02x", $0) }.joined() + ".mov"
+        let key = "\(source.path)|\(date)|\(parameters)" // i18n-ignore
+        return SHA256.hash(data: Data(key.utf8)).prefix(10).map { String(format: "%02x", $0) }.joined() + ".mov" // i18n-ignore
     }
 
     /// A cópia, se existir. Marca como usada agora (para a limpeza de 30 dias).
@@ -108,8 +108,8 @@ struct LighterCopy: Sendable {
 
     var summary: String {
         switch kind {
-        case .gif: return "convertido em vídeo"
-        case .video(let t): return "otimizado para \(Int(t.size.width))x\(Int(t.size.height)) \(t.fpsLabel)"
+        case .gif: return "convertido em vídeo" // i18n-ignore (só vai para o log)
+        case .video(let t): return "otimizado para \(Int(t.size.width))x\(Int(t.size.height)) \(t.fpsLabel)" // i18n-ignore
         }
     }
 }

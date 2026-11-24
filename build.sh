@@ -21,6 +21,7 @@ install_name_tool -add_rpath @executable_path/../Frameworks "$APP/Contents/MacOS
 cp -R "$PRODUCTS/Sparkle.framework" "$APP/Contents/Frameworks/"
 sed -e "s/VERSION/$VERSION/" -e "s/BUILD/$BUILD/" Info.plist > "$APP/Contents/Info.plist"
 cp Resources/AppIcon.icns "$APP/Contents/Resources/AppIcon.icns"
+cp -R Resources/*.lproj "$APP/Contents/Resources/" # traduções (pt-BR é o texto do código; en em en.lproj)
 
 S="$APP/Contents/Frameworks/Sparkle.framework/Versions/B"
 for nested in "$S/XPCServices/Installer.xpc" "$S/XPCServices/Downloader.xpc" "$S/Autoupdate" "$S/Updater.app"; do

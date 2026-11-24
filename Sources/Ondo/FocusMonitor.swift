@@ -70,8 +70,8 @@ final class FocusMonitor: NSObject {
                 if type == kIOPMAssertionTypeNoDisplaySleep || type == kIOPMAssertPreventUserIdleDisplaySleep {
                     video.insert(pid.int32Value)
                 }
-                if (a[kIOPMAssertionNameKey] as? String)?.contains(":output") == true,
-                   let owner = (a["AssertionOnBehalfOfPID"] as? NSNumber)?.int32Value {
+                if (a[kIOPMAssertionNameKey] as? String)?.contains(":output") == true, // i18n-ignore
+                   let owner = (a["AssertionOnBehalfOfPID"] as? NSNumber)?.int32Value { // i18n-ignore
                     sound.insert(appPID(of: owner))
                 }
             }

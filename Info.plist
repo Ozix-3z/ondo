@@ -3,6 +3,8 @@
 <plist version="1.0">
 <dict>
     <key>CFBundleName</key><string>Ondo</string>
+    <key>CFBundleDevelopmentRegion</key><string>pt-BR</string>
+    <key>CFBundleLocalizations</key><array><string>pt-BR</string><string>en</string></array>
     <key>CFBundleDisplayName</key><string>Ondo</string>
     <key>CFBundleIdentifier</key><string>app.ondo.Ondo</string>
     <key>CFBundleExecutable</key><string>Ondo</string>

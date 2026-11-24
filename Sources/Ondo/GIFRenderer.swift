@@ -245,8 +245,8 @@ enum LoadError: LocalizedError {
 
     var errorDescription: String? {
         switch self {
-        case .invalid: return "O arquivo está corrompido ou não é uma imagem animada/vídeo suportado."
-        case .missing(let screens): return "O arquivo salvo para \(screens) foi movido ou apagado. Escolha outro no menu."
+        case .invalid: return L("O arquivo está corrompido ou não é uma imagem animada/vídeo suportado.")
+        case .missing(let screens): return String(format: L("O arquivo salvo para %@ foi movido ou apagado. Escolha outro no menu."), screens)
         }
     }
 }

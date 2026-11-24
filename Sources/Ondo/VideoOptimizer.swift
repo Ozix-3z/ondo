@@ -9,7 +9,7 @@ enum VideoOptimizer {
     struct Target: Sendable, Equatable {
         let size: CGSize
         let fps: Double // fps da cópia
-        var fpsLabel: String { fps == fps.rounded() ? "\(Int(fps)) fps" : String(format: "%.2f fps", fps) }
+        var fpsLabel: String { fps == fps.rounded() ? "\(Int(fps)) fps" : String(format: "%.2f fps", fps) } // i18n-ignore (log)
     }
 
     static func cacheURL(for source: URL, target: Target) -> URL {

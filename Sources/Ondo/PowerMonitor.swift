@@ -107,8 +107,8 @@ final class PowerMonitor: NSObject {
 
     /// Texto do motivo para a linha de status do menu.
     static func title(_ reason: String) -> String {
-        ["display": "monitor em repouso", "sleep": "Mac em repouso", "session": "sessão inativa",
-         "locked": "tela bloqueada", "screensaver": "protetor de tela", "lowpower": "modo Pouca Energia"][reason] ?? reason
+        ["display": L("monitor em repouso"), "sleep": L("Mac em repouso"), "session": L("sessão inativa"),
+         "locked": L("tela bloqueada"), "screensaver": L("protetor de tela"), "lowpower": L("modo Pouca Energia")][reason] ?? reason
     }
 
     @objc private func handle(_ note: Notification) {

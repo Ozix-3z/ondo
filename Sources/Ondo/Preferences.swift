@@ -6,19 +6,19 @@ enum FitMode: String, CaseIterable {
 
     var title: String {
         switch self {
-        case .fill: return "Preencher"
-        case .fit: return "Ajustar"
-        case .stretch: return "Esticar"
-        case .center: return "Centralizar"
+        case .fill: return L("Preencher")
+        case .fit: return L("Ajustar")
+        case .stretch: return L("Esticar")
+        case .center: return L("Centralizar")
         }
     }
 
     var detail: String {
         switch self {
-        case .fill: return "Cobre a tela toda e corta o que sobra nas bordas."
-        case .fit: return "Mostra o arquivo inteiro, com faixas pretas onde faltar."
-        case .stretch: return "Cobre a tela toda, deformando a proporção do arquivo."
-        case .center: return "Tamanho original, no meio da tela, sem redimensionar."
+        case .fill: return L("Cobre a tela toda e corta o que sobra nas bordas.")
+        case .fit: return L("Mostra o arquivo inteiro, com faixas pretas onde faltar.")
+        case .stretch: return L("Cobre a tela toda, deformando a proporção do arquivo.")
+        case .center: return L("Tamanho original, no meio da tela, sem redimensionar.")
         }
     }
 
@@ -46,17 +46,17 @@ enum FocusPause: String, CaseIterable {
 
     var title: String {
         switch self {
-        case .off: return "Não pausar"
-        case .screen: return "Só nos monitores do app"
-        case .all: return "Em todos os monitores"
+        case .off: return L("Não pausar")
+        case .screen: return L("Só nos monitores do app")
+        case .all: return L("Em todos os monitores")
         }
     }
 
     var detail: String {
         switch self {
-        case .off: return "O wallpaper continua tocando com qualquer app em foco."
-        case .screen: return "Pausa só os monitores onde o app em foco tem janela. Janelas minimizadas no Stage Manager não contam."
-        case .all: return "Pausa todos os monitores quando o app em foco tem janela em qualquer um deles."
+        case .off: return L("O wallpaper continua tocando com qualquer app em foco.")
+        case .screen: return L("Pausa só os monitores onde o app em foco tem janela. Janelas minimizadas no Stage Manager não contam.")
+        case .all: return L("Pausa todos os monitores quando o app em foco tem janela em qualquer um deles.")
         }
     }
 }
@@ -70,7 +70,7 @@ enum VideoFrameRate: String, CaseIterable {
         case .fps15: return "15"
         case .fps24: return "24"
         case .fps30: return "30"
-        case .original: return "Original"
+        case .original: return L("Original")
         }
     }
 
@@ -85,10 +85,10 @@ enum VideoFrameRate: String, CaseIterable {
 
     var detail: String {
         switch self {
-        case .fps15: return "O mínimo de CPU e bateria. Bom para animações lentas, como arte ASCII."
-        case .fps24: return "Menos CPU e bateria, com movimento com cara de cinema."
-        case .fps30: return "Menos CPU e bateria. Para wallpaper, quase não se nota diferença."
-        case .original: return "Toca com os quadros do arquivo. Vídeos de 60 fps gastam o dobro."
+        case .fps15: return L("O mínimo de CPU e bateria. Bom para animações lentas, como arte ASCII.")
+        case .fps24: return L("Menos CPU e bateria, com movimento com cara de cinema.")
+        case .fps30: return L("Menos CPU e bateria. Para wallpaper, quase não se nota diferença.")
+        case .original: return L("Toca com os quadros do arquivo. Vídeos de 60 fps gastam o dobro.")
         }
     }
 }
@@ -99,17 +99,17 @@ enum CollectionMode: String, CaseIterable {
 
     var title: String {
         switch self {
-        case .off: return "Desligada"
-        case .interval: return "A cada intervalo"
-        case .dayParts: return "Ao longo do dia"
+        case .off: return L("Desligada")
+        case .interval: return L("A cada intervalo")
+        case .dayParts: return L("Ao longo do dia")
         }
     }
 
     var detail: String {
         switch self {
-        case .off: return "O wallpaper só muda quando você escolhe outro."
-        case .interval: return "Passa para o próximo arquivo da pasta a cada intervalo, com crossfade."
-        case .dayParts: return "Divide o dia em partes iguais entre os arquivos, na ordem, a partir da meia-noite. Com 3 arquivos, cada um fica 8 horas."
+        case .off: return L("O wallpaper só muda quando você escolhe outro.")
+        case .interval: return L("Passa para o próximo arquivo da pasta a cada intervalo, com crossfade.")
+        case .dayParts: return L("Divide o dia em partes iguais entre os arquivos, na ordem, a partir da meia-noite. Com 3 arquivos, cada um fica 8 horas.")
         }
     }
 }
@@ -119,12 +119,12 @@ enum CollectionInterval: Int, CaseIterable {
 
     var title: String {
         switch self {
-        case .m5: return "5 minutos"
-        case .m15: return "15 minutos"
-        case .m30: return "30 minutos"
-        case .h1: return "1 hora"
-        case .h3: return "3 horas"
-        case .d1: return "1 dia"
+        case .m5: return L("5 minutos")
+        case .m15: return L("15 minutos")
+        case .m30: return L("30 minutos")
+        case .h1: return L("1 hora")
+        case .h3: return L("3 horas")
+        case .d1: return L("1 dia")
         }
     }
 }
@@ -165,7 +165,7 @@ enum Preferences {
         // Só o app de verdade: a cópia do teste automático (outro bundle ID) não pode herdar nada.
         guard Bundle.main.bundleIdentifier == "app.ondo.Ondo", !defaults.bool(forKey: Key.migrated) else { return }
         defaults.set(true, forKey: Key.migrated)
-        guard let old = defaults.persistentDomain(forName: "app.loopwall.LoopWall") else { return }
+        guard let old = defaults.persistentDomain(forName: "app.loopwall.LoopWall") else { return } // i18n-ignore
         for (key, value) in old where defaults.object(forKey: key) == nil { defaults.set(value, forKey: key) }
     }
 
@@ -358,7 +358,7 @@ enum Preferences {
         var kept: [Data] = []
         for data in recentBookmarks {
             guard let url = try? resolve(data, stale: &stale).standardizedFileURL,
-                  FileManager.default.fileExists(atPath: url.path), !url.path.contains("/.Trash/") else { continue }
+                  FileManager.default.fileExists(atPath: url.path), !url.path.contains("/.Trash/") else { continue } // i18n-ignore
             urls.append(url)
             kept.append(data)
         }

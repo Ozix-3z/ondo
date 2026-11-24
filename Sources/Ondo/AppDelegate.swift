@@ -106,7 +106,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             pendingChoice[target] = nil
             if let error {
                 refreshScreens()
-                return showError("Não foi possível abrir \"\(url.lastPathComponent)\"", error)
+                return showError(String(format: L("Não foi possível abrir \"%@\""), url.lastPathComponent), error)
             }
             if !fromCollection { Preferences.addRecent(url) }
             if let screen {
@@ -145,12 +145,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         var missing: [String] = []
         do { defaultURL = try Preferences.savedFile()?.standardizedFileURL } catch {
             Preferences.clearFile()
-            missing.append("todos os monitores")
+            missing.append(L("todos os monitores"))
         }
         for screen in Preferences.screensWithOwnFile {
             do { screenURLs[screen] = try Preferences.savedFile(screen: screen)?.standardizedFileURL } catch {
                 Preferences.clearFile(screen: screen)
-                missing.append(controllers.first { $0.uuid == screen }?.name ?? "outro monitor")
+                missing.append(controllers.first { $0.uuid == screen }?.name ?? L("outro monitor"))
             }
         }
         // Primeira vez com a lista de recentes: começa com o que já está em uso.
@@ -168,7 +168,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             }
         }
         if !missing.isEmpty {
-            showError("Arquivo não encontrado", LoadError.missing(missing.joined(separator: ", ")))
+            showError(L("Arquivo não encontrado"), LoadError.missing(missing.joined(separator: ", ")))
         }
     }
 
@@ -311,7 +311,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                 load(url) { [self] error in
                     if let error {
                         forget(url)
-                        showError("Não foi possível abrir \"\(url.lastPathComponent)\"", error)
+                        showError(String(format: L("Não foi possível abrir \"%@\""), url.lastPathComponent), error)
                     }
                     refreshScreens()
                 }
@@ -450,7 +450,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     /// A notificação também chega por coisas que não mudam nada (ex.: Dock); só reconstrói se a
     /// lista de monitores, a posição, o tamanho ou a escala mudou.
     @objc private func screensChanged() {
-        let signature = NSScreen.screens.map { "\($0.uuid)|\($0.frame)|\($0.backingScaleFactor)" }.joined(separator: ";")
+        let signature = NSScreen.screens.map { "\($0.uuid)|\($0.frame)|\($0.backingScaleFactor)" }.joined(separator: ";") // i18n-ignore
         guard signature != screenSignature else { return }
         screenSignature = signature
         // ONDO_ONLY_SCREEN=<índice>: só para medição (scripts/bench.sh), usa um monitor só.
@@ -485,16 +485,16 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     /// Cada monitor pausa sozinho: motivos globais, janela coberta, ou app em foco nele (ou em qualquer um, no modo "todos").
     /// Motivos de energia que dependem de opção nas Preferências (bateria, Mac quente, bateria baixa).
     private var optionalPowerReason: String? {
-        if Preferences.respectReduceMotion && power.reduceMotion { return "Reduzir movimento" }
-        if Preferences.pauseWhenHot && power.thermalHot { return "Mac quente" }
-        if Preferences.pauseOnBattery && power.onBattery { return "na bateria" }
+        if Preferences.respectReduceMotion && power.reduceMotion { return L("Reduzir movimento") }
+        if Preferences.pauseWhenHot && power.thermalHot { return L("Mac quente") }
+        if Preferences.pauseOnBattery && power.onBattery { return L("na bateria") }
         if Preferences.pauseOnLowBattery, power.onBattery, let level = power.batteryLevel,
-           level < Preferences.lowBatteryLevel { return "bateria baixa" }
+           level < Preferences.lowBatteryLevel { return L("bateria baixa") }
         return nil
     }
 
     func updatePlayback() {
-        let globalReason: String? = userPaused ? "pausado por você"
+        let globalReason: String? = userPaused ? L("pausado por você")
             : power.reasons.sorted().first.map(PowerMonitor.title) ?? optionalPowerReason
         let focused = focus.focusedScreenFrames
         let video = Preferences.pauseOnVideo ? focus.videoScreenFrames : []
@@ -507,8 +507,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             case .screen: byFocus = focused.contains(c.frame)
             case .all: byFocus = !focused.isEmpty
             }
-            let reason = globalReason ?? (byFocus ? "app em foco" : video.contains(c.frame) ? "vídeo tocando"
-                : music ? "música tocando" : c.isVisible ? nil : "coberto por janelas")
+            let reason = globalReason ?? (byFocus ? L("app em foco") : video.contains(c.frame) ? L("vídeo tocando")
+                : music ? L("música tocando") : c.isVisible ? nil : L("coberto por janelas"))
             c.setPaused(reason != nil, synced: Preferences.syncScreens)
             states.append((c.name, reason))
         }
@@ -518,9 +518,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         if states.isEmpty {
             statusLines = []
         } else if Set(states.map { $0.reason ?? "" }).count == 1 {
-            statusLines = [states[0].reason.map { "⏸ Pausado — \($0)" } ?? "▶ Tocando"]
+            statusLines = [states[0].reason.map { String(format: L("⏸ Pausado — %@"), $0) } ?? L("▶ Tocando")]
         } else {
-            statusLines = states.map { "\($0.reason == nil ? "▶" : "⏸") \($0.name): \($0.reason ?? "tocando")" }
+            statusLines = states.map { String(format: "%@ %@: %@", $0.reason == nil ? "▶" : "⏸", $0.name, $0.reason ?? L("tocando")) }
         }
         statusMenu?.refresh()
 
@@ -533,6 +533,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     // MARK: - Diagnóstico
 
+    // i18n:off — o diagnóstico fica sempre em português, para quem lê o relato.
     /// Texto para colar num relato de problema ("Copiar diagnóstico" na aba Sobre). Sem caminhos completos:
     /// só nomes de arquivo, para não expor pastas do usuário.
     func diagnostics() -> String {
@@ -571,6 +572,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         lines += ["", "Log:"] + RecentLog.shared.all
         return lines.joined(separator: "\n")
     }
+    // i18n:on
 
     // MARK: - Erros e teste
 

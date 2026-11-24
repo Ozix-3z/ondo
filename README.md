@@ -1,6 +1,8 @@
 # Ondo
 
-Wallpaper animado para macOS 13+: GIF, PNG animado (APNG), WebP, HEIC animado, MP4, MOV e M4V. Fica na barra de menus, sem ícone no Dock. Roda em Apple Silicon e Intel.
+**Português** · [English](README.en.md)
+
+Wallpaper animado para macOS 13+: GIF, PNG animado (APNG), WebP, HEIC animado, MP4, MOV e M4V. Fica na barra de menus, sem ícone no Dock. Roda em Apple Silicon e Intel. Segue o idioma do Mac (português ou inglês).
 
 ## Instalar
 
@@ -92,6 +94,8 @@ Gera a mídia de teste em `testmedia/` (precisa de `ffmpeg`; `gif2webp` é opcio
 - instância única.
 
 Com `--login`, também testa "Abrir no login" (o macOS mostra um aviso de item de login adicionado).
+
+Traduções: `Resources/en.lproj/Localizable.strings` (a chave é o texto em português do código). `python3 scripts/strings.py --check` confere que nada ficou sem tradução, e `scripts/screenshots.sh` fotografa as Preferências nos dois idiomas.
 
 Para regerar o ícone:
 

@@ -86,7 +86,7 @@ final class StatusMenu: NSObject, NSMenuDelegate, NSWindowDelegate {
             return true
         }
         image.isTemplate = true
-        image.accessibilityDescription = ["Ondo", "Ondo (pausado)", "Ondo (carregando)"][Glyph.allCases.firstIndex(of: state)!]
+        image.accessibilityDescription = L(["Ondo", "Ondo (pausado)", "Ondo (carregando)"][Glyph.allCases.firstIndex(of: state)!])
         return image
     }
 
@@ -114,13 +114,14 @@ final class StatusMenu: NSObject, NSMenuDelegate, NSWindowDelegate {
 
         // Cabeçalho: o que está tocando e por que está pausado.
         let header = files.count == 1 ? files[0].lastPathComponent
-            : files.isEmpty ? "Nenhum wallpaper" : "\(files.count) arquivos"
+            : files.isEmpty ? L("Nenhum wallpaper") : String(format: L("%d arquivos"), files.count)
         menu.addItem(label(header))
         if let pos = app.collection.position {
-            menu.addItem(label("Coleção: \(app.collection.folderURL?.lastPathComponent ?? "") · \(pos.index + 1) de \(pos.count)"))
+            menu.addItem(label(String(format: L("Coleção: %@ · %d de %d"), app.collection.folderURL?.lastPathComponent ?? "",
+                                      pos.index + 1, pos.count)))
         }
         for line in app.statusLines { menu.addItem(label(line)) }
-        for name in app.loadingNames { menu.addItem(label("Carregando \(name)…")) }
+        for name in app.loadingNames { menu.addItem(label(String(format: L("Carregando %@…"), name))) }
         menu.addItem(.separator())
 
         menu.addItem(entry("Escolher arquivo…", #selector(chooseFile), key: "o"))
@@ -135,24 +136,24 @@ final class StatusMenu: NSObject, NSMenuDelegate, NSWindowDelegate {
         }
         if !files.isEmpty { menu.addItem(entry("Remover wallpaper", #selector(removeWallpaper))) }
         let pause = entry(app.userPaused ? "Continuar" : "Pausar", #selector(togglePause), key: "p")
-        pause.toolTip = "Também dá para pausar e continuar com ⌥-clique no ícone do Ondo."
+        pause.toolTip = L("Também dá para pausar e continuar com ⌥-clique no ícone do Ondo.")
         menu.addItem(pause)
         menu.addItem(.separator())
 
         menu.addItem(entry("Preferências…", #selector(openSettings), key: ","))
-        let update = NSMenuItem(title: "Procurar atualizações…",
+        let update = NSMenuItem(title: L("Procurar atualizações…"),
                                 action: #selector(SPUStandardUpdaterController.checkForUpdates(_:)), keyEquivalent: "")
         update.target = app.updater
         menu.addItem(update)
         menu.addItem(entry("Sobre o Ondo", #selector(about)))
-        menu.addItem(NSMenuItem(title: "Sair", action: #selector(NSApplication.terminate(_:)), keyEquivalent: "q"))
+        menu.addItem(NSMenuItem(title: L("Sair"), action: #selector(NSApplication.terminate(_:)), keyEquivalent: "q"))
     }
 
     /// "Monitores ▸ LG ULTRAGEAR — arquivo ▸ Escolher arquivo… / Usar o mesmo dos outros".
     private func monitorsItem(_ screens: [AppDelegate.ScreenInfo], recents: [URL]) -> NSMenuItem {
         let sub = NSMenu()
         for s in screens {
-            let detail = s.hasOwnFile ? (s.file?.lastPathComponent ?? "") : "mesmo dos outros"
+            let detail = s.hasOwnFile ? (s.file?.lastPathComponent ?? "") : L("mesmo dos outros")
             let options = NSMenu()
             let choose = entry("Escolher arquivo…", #selector(chooseFile))
             choose.representedObject = s.uuid
@@ -162,11 +163,11 @@ final class StatusMenu: NSObject, NSMenuDelegate, NSWindowDelegate {
             shared.representedObject = s.uuid
             shared.isEnabled = s.hasOwnFile
             options.addItem(shared)
-            let screenItem = NSMenuItem(title: "\(s.name) — \(detail)", action: nil, keyEquivalent: "")
+            let screenItem = NSMenuItem(title: String(format: "%@ — %@", s.name, detail), action: nil, keyEquivalent: "")
             screenItem.submenu = options
             sub.addItem(screenItem)
         }
-        let monitors = NSMenuItem(title: "Monitores", action: nil, keyEquivalent: "")
+        let monitors = NSMenuItem(title: L("Monitores"), action: nil, keyEquivalent: "")
         monitors.submenu = sub
         return monitors
     }
@@ -187,7 +188,7 @@ final class StatusMenu: NSObject, NSMenuDelegate, NSWindowDelegate {
             sub.addItem(.separator())
             sub.addItem(entry("Limpar recentes", #selector(clearRecents)))
         }
-        let item = NSMenuItem(title: "Recentes", action: nil, keyEquivalent: "")
+        let item = NSMenuItem(title: L("Recentes"), action: nil, keyEquivalent: "")
         item.submenu = sub
         return item
     }
@@ -223,14 +224,15 @@ final class StatusMenu: NSObject, NSMenuDelegate, NSWindowDelegate {
         return icon
     }
 
+    /// Item sem ação (status). O texto passa pela tradução (nome de arquivo volta igual).
     private func label(_ title: String) -> NSMenuItem {
-        let i = NSMenuItem(title: title, action: nil, keyEquivalent: "")
+        let i = NSMenuItem(title: L(title), action: nil, keyEquivalent: "")
         i.isEnabled = false
         return i
     }
 
     private func entry(_ title: String, _ action: Selector, key: String = "") -> NSMenuItem {
-        let i = NSMenuItem(title: title, action: action, keyEquivalent: key)
+        let i = NSMenuItem(title: L(title), action: action, keyEquivalent: key)
         i.target = self
         return i
     }
