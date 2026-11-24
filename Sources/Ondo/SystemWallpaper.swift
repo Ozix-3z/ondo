@@ -64,7 +64,7 @@ enum SystemWallpaper {
                 .imageScaling: original.scaling, .allowClipping: original.clipping,
             ])
         } catch {
-            NSLog("Ondo: não deu para restaurar o fundo original: %@", error.localizedDescription)
+            ondoLog("não deu para restaurar o fundo original: %@", error.localizedDescription)
         }
         Preferences.setOriginalWallpaper(nil, screen: uuid)
         removeStills(screen: uuid, keeping: nil)
@@ -106,7 +106,7 @@ enum SystemWallpaper {
             try NSWorkspace.shared.setDesktopImageURL(png, for: screen, options: options(fit))
             removeStills(screen: uuid, keeping: png)
         } catch {
-            NSLog("Ondo: não deu para definir o fundo do sistema: %@", error.localizedDescription)
+            ondoLog("não deu para definir o fundo do sistema: %@", error.localizedDescription)
         }
     }
 

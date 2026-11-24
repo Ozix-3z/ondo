@@ -25,7 +25,7 @@ Cada push na `main` roda o Release Please (`.github/workflows/release.yml`). Os 
 Abra o `Ondo.app`. Na primeira vez, uma janela de boas-vindas ajuda a escolher o wallpaper (um arquivo ou uma pasta) e ligar "Abrir no login". Depois, o Ondo fica num ícone na barra de menus. Para escolher o wallpaper:
 
 - **Escolher arquivo…** (⌘O) aplica em todos os monitores.
-- Arraste o arquivo para o ícone na barra de menus ou para o ícone do app.
+- Arraste o arquivo para o ícone na barra de menus ou para o ícone do app. Arrastar uma **pasta** para o ícone da barra faz dela a coleção.
 - Pelo terminal: `open -a Ondo arquivo.mp4`.
 
 No menu fica o uso do dia a dia:
@@ -34,7 +34,7 @@ No menu fica o uso do dia a dia:
 - **Recentes:** os últimos 8 arquivos, com miniatura. Um clique aplica (também dentro de cada monitor). Arquivos apagados somem da lista sozinhos.
 - **Monitores** (com mais de uma tela): um arquivo diferente por monitor, ou "Usar o mesmo dos outros".
 - **Remover wallpaper:** desliga sem sair do app e devolve o seu fundo original.
-- **Pausar / Continuar** (⌘P).
+- **Pausar / Continuar** (⌘P). Também dá para pausar e continuar com ⌥-clique no ícone, sem abrir o menu.
 - **Preferências…** (⌘,), **Procurar atualizações…**, **Sobre o Ondo** e **Sair**.
 
 O ícone na barra mostra uma onda tocando, ‖ com tudo pausado e uma onda tracejada enquanto um arquivo carrega.
@@ -57,12 +57,14 @@ As opções ficam em **Preferências**, cada uma com a explicação ao lado:
   - **Com música tocando** (desligado): pausa todos os monitores enquanto algum app toca som sem vídeo (Spotify, Música, podcast). Apps que mantêm a saída de áudio sempre aberta, como alguns jogos e apps de chamada, também contam.
   - **Na bateria.**
   - **Com bateria baixa** (desligado): fora da tomada, abaixo de 20%.
+  - **Com "Reduzir movimento" ligado** (ligado): segue Ajustes › Acessibilidade › Tela › Reduzir movimento.
   - **Com o Mac quente** (ligado): quando o estado térmico do macOS passa a "sério", ou seja, o Mac já está segurando o desempenho para esfriar.
 - **Desempenho:**
   - **Vídeos:** **Quadros por segundo** (15, 24, 30 ou Original; padrão 30) e **Ajustar ao tamanho da tela** (ligado).
   - **Otimizar GIFs grandes** (desligado).
   - O cache das cópias otimizadas.
-- **Sobre.**
+- **Desempenho** também mostra a CPU média do Ondo, o tempo pausado na última hora e a memória agora.
+- **Sobre:** versão e **Copiar diagnóstico** (versão, monitores, opções e as últimas linhas do log, sem caminhos de pasta), para colar num relato de problema.
 
 Detalhes:
 

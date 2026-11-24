@@ -25,12 +25,16 @@ final class StatusMenu: NSObject, NSMenuDelegate, NSWindowDelegate {
     static let fileTypes: [UTType] = [.gif, .png, .webP, UTType("public.heics"), .mpeg4Movie, .quickTimeMovie,
                                       UTType(filenameExtension: "m4v")].compactMap { $0 }
 
+    private let menu = NSMenu()
+
     init(app: AppDelegate) {
         self.app = app
         super.init()
-        let menu = NSMenu()
         menu.delegate = self
-        item.menu = menu
+        // Sem item.menu fixo: o clique passa por statusClicked (⌥-clique pausa; clique normal abre o menu).
+        item.button?.target = self
+        item.button?.action = #selector(statusClicked)
+        item.button?.sendAction(on: [.leftMouseUp, .rightMouseUp])
         item.button?.window?.registerForDraggedTypes([.fileURL])
         item.button?.window?.delegate = self
         refresh()
@@ -43,7 +47,7 @@ final class StatusMenu: NSObject, NSMenuDelegate, NSWindowDelegate {
             shownGlyph = glyph
             item.button?.image = Self.glyphs[glyph]
         }
-        if menuIsOpen, let menu = item.menu { menuNeedsUpdate(menu) }
+        if menuIsOpen { menuNeedsUpdate(menu) }
     }
 
     private enum Glyph: CaseIterable { case playing, paused, loading }
@@ -90,6 +94,17 @@ final class StatusMenu: NSObject, NSMenuDelegate, NSWindowDelegate {
     func menuDidClose(_ menu: NSMenu) {
         menuIsOpen = false
         openRecents = nil
+        item.menu = nil // o próximo clique volta a passar por statusClicked
+    }
+
+    /// ⌥-clique pausa ou continua; o clique normal abre o menu.
+    @objc private func statusClicked() {
+        if NSApp.currentEvent?.modifierFlags.contains(.option) == true {
+            app.userPaused.toggle()
+            return
+        }
+        item.menu = menu
+        item.button?.performClick(nil)
     }
 
     func menuNeedsUpdate(_ menu: NSMenu) {
@@ -119,7 +134,9 @@ final class StatusMenu: NSObject, NSMenuDelegate, NSWindowDelegate {
             menu.addItem(next)
         }
         if !files.isEmpty { menu.addItem(entry("Remover wallpaper", #selector(removeWallpaper))) }
-        menu.addItem(entry(app.userPaused ? "Continuar" : "Pausar", #selector(togglePause), key: "p"))
+        let pause = entry(app.userPaused ? "Continuar" : "Pausar", #selector(togglePause), key: "p")
+        pause.toolTip = "Também dá para pausar e continuar com ⌥-clique no ícone do Ondo."
+        menu.addItem(pause)
         menu.addItem(.separator())
 
         menu.addItem(entry("Preferências…", #selector(openSettings), key: ","))
@@ -253,24 +270,34 @@ final class StatusMenu: NSObject, NSMenuDelegate, NSWindowDelegate {
 
     @objc private func about() { app.showSettings(.about) }
 
-    // MARK: - Arrastar arquivo para o ícone (a janela do botão repassa os eventos para o delegate)
+    // MARK: - Arrastar arquivo ou pasta para o ícone (a janela do botão repassa os eventos para o delegate)
 
     func draggingEntered(_ sender: NSDraggingInfo) -> NSDragOperation {
-        droppedFile(sender) != nil ? .copy : []
+        dropped(sender) != nil ? .copy : []
     }
 
+    /// Arquivo vira o wallpaper; pasta vira a coleção.
     func performDragOperation(_ sender: NSDraggingInfo) -> Bool {
-        guard let url = droppedFile(sender) else { return false }
-        app.open(url)
+        guard let url = dropped(sender) else { return false }
+        if Self.isFolder(url) {
+            app.collection.setFolder(URL(fileURLWithPath: url.path, isDirectory: true))
+        } else {
+            app.open(url)
+        }
         return true
     }
 
-    private func droppedFile(_ info: NSDraggingInfo) -> URL? {
+    private func dropped(_ info: NSDraggingInfo) -> URL? {
         let urls = info.draggingPasteboard.readObjects(forClasses: [NSURL.self],
                                                        options: [.urlReadingFileURLsOnly: true]) as? [URL] ?? []
         return urls.first { url in
+            if Self.isFolder(url) { return true }
             guard let type = UTType(filenameExtension: url.pathExtension) else { return false }
             return Self.fileTypes.contains { type.conforms(to: $0) }
         }
+    }
+
+    private static func isFolder(_ url: URL) -> Bool {
+        (try? url.resourceValues(forKeys: [.isDirectoryKey, .isPackageKey])).map { $0.isDirectory == true && $0.isPackage != true } ?? false
     }
 }

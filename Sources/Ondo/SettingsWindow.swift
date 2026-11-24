@@ -102,7 +102,9 @@ private final class SettingsPanel: NSWindow {
 final class SettingsModel: ObservableObject {
     private unowned let app: AppDelegate
 
-    @Published var tab: SettingsTab = .general
+    @Published var tab: SettingsTab = .general {
+        didSet { if tab == .performance { usage = app.usage.report() } }
+    }
     @Published var fit: FitMode { didSet { if fit != oldValue { app.setFit(fit) } } }
     @Published var syncScreens: Bool { didSet { if syncScreens != oldValue { app.setSyncScreens(syncScreens) } } }
     @Published var lockScreen: Bool {
@@ -113,6 +115,9 @@ final class SettingsModel: ObservableObject {
     @Published var pauseOnMusic: Bool { didSet { if pauseOnMusic != oldValue { app.setPauseOnMusic(pauseOnMusic) } } }
     @Published var pauseOnBattery: Bool {
         didSet { if pauseOnBattery != oldValue { app.setPauseOnBattery(pauseOnBattery) } }
+    }
+    @Published var respectReduceMotion = Preferences.respectReduceMotion {
+        didSet { if respectReduceMotion != oldValue { app.setRespectReduceMotion(respectReduceMotion) } }
     }
     @Published var pauseWhenHot: Bool {
         didSet { if pauseWhenHot != oldValue { app.setPauseWhenHot(pauseWhenHot) } }
@@ -153,7 +158,15 @@ final class SettingsModel: ObservableObject {
     }
 
     /// Relê o que pode ter mudado fora do painel (Ajustes do Sistema, cache).
+    @Published private(set) var usage = UsageMonitor.Report(minutes: 0, cpuPercent: 0, pausedPercent: 0, memoryMB: nil)
+
+    func copyDiagnostics() {
+        NSPasteboard.general.clearContents()
+        NSPasteboard.general.setString(app.diagnostics(), forType: .string)
+    }
+
     func reload() {
+        usage = app.usage.report()
         loginStatus = SMAppService.mainApp.status
         refreshCacheSize()
         refreshCollection()
@@ -261,7 +274,7 @@ struct SettingsView: View {
                 case .collection: CollectionPane(model: model)
                 case .pauses: PausesPane(model: model)
                 case .performance: PerformancePane(model: model)
-                case .about: AboutPane()
+                case .about: AboutPane(model: model)
                 }
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -631,6 +644,10 @@ private struct PausesPane: View {
                 Row("A bateria está baixa", caption: "Fora da tomada, com menos de \(Preferences.lowBatteryLevel)% de carga.") {
                     Switch(isOn: $model.pauseOnLowBattery)
                 }
+                Row("Reduzir movimento está ligado", caption: "Segue Acessibilidade › Tela › Reduzir movimento.",
+                    info: "Para quem sente desconforto com movimento na tela: com a opção do macOS ligada, o wallpaper fica parado no quadro atual.") {
+                    Switch(isOn: $model.respectReduceMotion)
+                }
                 Row("O Mac está quente", caption: "Deixa o processador esfriar quando o macOS começa a segurar o desempenho.",
                     info: "Usa o estado térmico do macOS: pausa quando ele passa a \"sério\" (o Mac já está reduzindo o desempenho para esfriar) e volta quando normaliza.") {
                     Switch(isOn: $model.pauseWhenHot)
@@ -694,6 +711,22 @@ private struct PerformancePane: View {
                     Button("Limpar") { model.clearCache() }.disabled(model.cacheBytes == 0)
                 }
             }
+            Section {
+                Row("CPU média do Ondo", caption: String(format: "%.2f%% · como no Monitor de Atividade", model.usage.cpuPercent)) {
+                    EmptyView()
+                }
+                Row("Tempo pausado", caption: String(format: "%.0f%% do tempo, sem desenhar nada", model.usage.pausedPercent)) {
+                    EmptyView()
+                }
+                Row("Memória agora", caption: model.usage.memoryMB.map { String(format: "%.0f MB", $0) } ?? "-") {
+                    EmptyView()
+                }
+            } header: {
+                Text(model.usage.minutes >= 59 ? "Última hora" : String(format: "Últimos %.0f min", max(1, model.usage.minutes)))
+            } footer: {
+                Text("Vídeos são decodificados pelo macOS, no processo VTDecoderXPCService, que não entra nesta conta.")
+                    .font(.caption).foregroundStyle(.secondary)
+            }
             Section("Economia automática") {
                 Fact(symbol: "eye.slash", text: "Para de desenhar quando nada aparece na tela.")
                 Fact(symbol: "pause.circle", text: "Só confere janelas e apps tocando mídia com o wallpaper tocando.")
@@ -704,6 +737,8 @@ private struct PerformancePane: View {
 }
 
 private struct AboutPane: View {
+    @ObservedObject var model: SettingsModel
+    @State private var copied = false
     static var shortVersion: String { Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "?" }
     private var build: String { Bundle.main.infoDictionary?["CFBundleVersion"] as? String ?? "?" }
 
@@ -719,6 +754,15 @@ private struct AboutPane: View {
                 Label("Novidades", systemImage: "sparkles")
             }
             .padding(.top, 10)
+            Button {
+                model.copyDiagnostics()
+                copied = true
+                DispatchQueue.main.asyncAfter(deadline: .now() + 2) { copied = false }
+            } label: {
+                Label(copied ? "Copiado" : "Copiar diagnóstico", systemImage: copied ? "checkmark" : "doc.on.doc")
+            }
+            .help("Versão, monitores, opções e as últimas linhas do log, para colar num relato de problema. Só nomes de arquivo, sem as pastas.")
+            .padding(.top, 2)
             Spacer()
             Text("© 2026 Ozix").font(.caption).foregroundStyle(.tertiary).padding(.bottom, 20)
         }

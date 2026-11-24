@@ -138,7 +138,7 @@ private final class LoopingPlayerLayer: AVPlayerLayer {
             self.enqueue(on: player)
             if !self.loggedLoop {
                 self.loggedLoop = true
-                NSLog("Ondo: %@ deu a volta", (self.asset as? AVURLAsset)?.url.lastPathComponent ?? "vídeo")
+                ondoLog("%@ deu a volta", (self.asset as? AVURLAsset)?.url.lastPathComponent ?? "vídeo")
             }
         }
         self.player = player
