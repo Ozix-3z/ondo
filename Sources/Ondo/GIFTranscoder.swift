@@ -16,7 +16,7 @@ enum GIFTranscoder {
     static func cacheURL(for source: URL, maxPixel: CGFloat) -> URL {
         let date = (try? source.resourceValues(forKeys: [.contentModificationDateKey]).contentModificationDate)?
             .timeIntervalSince1970 ?? 0
-        let key = "\(source.path)|\(date)|\(Int(maxPixel))"
+        let key = "\(source.path)|\(date)|\(Int(maxPixel))" // i18n-ignore
         let hash = SHA256.hash(data: Data(key.utf8)).prefix(10).map { String(format: "%02x", $0) }.joined()
         return folder.appendingPathComponent("\(hash).mov")
     }

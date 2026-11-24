@@ -17,6 +17,8 @@ jobs:
       - uses: actions/checkout@v4
         with:
           fetch-depth: 0 # build.sh usa o número de commits como BUILD
+      - name: Traduções completas
+        run: python3 scripts/strings.py --check
       - name: Build
         run: ./build.sh
       - name: Fotos das Preferências

@@ -17,7 +17,7 @@ extension NSScreen {
     /// ID estável do monitor (o mesmo depois de reiniciar ou reconectar), para lembrar o arquivo de cada um.
     var uuid: String {
         let id = deviceDescription[NSDeviceDescriptionKey("NSScreenNumber")] as? CGDirectDisplayID ?? 0
-        guard let u = CGDisplayCreateUUIDFromDisplayID(id)?.takeRetainedValue() else { return "display-\(id)" }
+        guard let u = CGDisplayCreateUUIDFromDisplayID(id)?.takeRetainedValue() else { return "display-\(id)" } // i18n-ignore
         return CFUUIDCreateString(nil, u) as String
     }
 }

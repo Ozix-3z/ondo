@@ -22,7 +22,7 @@ final class RecentLog: @unchecked Sendable {
     func append(_ line: String) {
         lock.lock()
         defer { lock.unlock() }
-        lines.append("\(time.string(from: Date())) \(line)")
+        lines.append("\(time.string(from: Date())) \(line)") // i18n-ignore
         if lines.count > limit { lines.removeFirst(lines.count - limit) }
     }
 
@@ -31,4 +31,10 @@ final class RecentLog: @unchecked Sendable {
         defer { lock.unlock() }
         return lines
     }
+}
+
+/// Texto traduzido (Resources/<idioma>.lproj/Localizable.strings). A chave é o próprio texto em português.
+/// Texto com valores: String(format: L("Carregando %@…"), nome). Conferido por scripts/strings.py --check no CI.
+func L(_ key: String) -> String {
+    NSLocalizedString(key, comment: "")
 }

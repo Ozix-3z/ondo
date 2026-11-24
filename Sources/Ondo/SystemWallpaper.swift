@@ -96,7 +96,7 @@ enum SystemWallpaper {
     private static func stillURL(for source: URL, screen uuid: String) -> URL {
         let date = (try? source.resourceValues(forKeys: [.contentModificationDateKey]).contentModificationDate)?
             .timeIntervalSince1970 ?? 0
-        let hash = SHA256.hash(data: Data("\(source.path)|\(date)".utf8)).prefix(6).map { String(format: "%02x", $0) }.joined()
+        let hash = SHA256.hash(data: Data("\(source.path)|\(date)".utf8)).prefix(6).map { String(format: "%02x", $0) }.joined() // i18n-ignore
         return folder.appendingPathComponent("still-\(uuid)-\(hash).png")
     }
 

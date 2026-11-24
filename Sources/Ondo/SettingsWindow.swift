@@ -7,23 +7,23 @@ enum SettingsTab: String, CaseIterable, Hashable {
 
     var title: String {
         switch self {
-        case .general: return "Geral"
-        case .display: return "Exibição"
-        case .collection: return "Coleção"
-        case .pauses: return "Pausas"
-        case .performance: return "Desempenho"
-        case .about: return "Sobre"
+        case .general: return L("Geral")
+        case .display: return L("Exibição")
+        case .collection: return L("Coleção")
+        case .pauses: return L("Pausas")
+        case .performance: return L("Desempenho")
+        case .about: return L("Sobre")
         }
     }
 
     var subtitle: String {
         switch self {
-        case .general: return "Login, atualizações e como escolher o wallpaper."
-        case .display: return "Como o arquivo ocupa a tela e os monitores."
-        case .collection: return "Uma pasta de wallpapers que troca sozinha."
-        case .pauses: return "Quando o Ondo para sozinho para não atrapalhar."
-        case .performance: return "Memória, cache e economia de energia."
-        case .about: return "Versão e créditos."
+        case .general: return L("Login, atualizações e como escolher o wallpaper.")
+        case .display: return L("Como o arquivo ocupa a tela e os monitores.")
+        case .collection: return L("Uma pasta de wallpapers que troca sozinha.")
+        case .pauses: return L("Quando o Ondo para sozinho para não atrapalhar.")
+        case .performance: return L("Memória, cache e economia de energia.")
+        case .about: return L("Versão e créditos.")
         }
     }
 
@@ -62,7 +62,7 @@ final class SettingsWindowController: NSObject, NSWindowDelegate {
         model = SettingsModel(app: app)
         window = SettingsPanel(contentViewController: NSHostingController(rootView: SettingsView(model: model)))
         super.init()
-        window.title = "Preferências do Ondo"
+        window.title = L("Preferências do Ondo")
         window.styleMask = [.titled, .closable, .fullSizeContentView]
         window.titlebarAppearsTransparent = true // a barra lateral vai até o topo, sob os botões da janela
         window.titleVisibility = .hidden
@@ -193,7 +193,7 @@ final class SettingsModel: ObservableObject {
         collectionCount = rotator.files().count
         collectionMode = Preferences.collectionMode
         if let pos = rotator.position {
-            collectionNow = "\(pos.index + 1) de \(pos.count): \(pos.file.lastPathComponent)"
+            collectionNow = String(format: L("%d de %d: %@"), pos.index + 1, pos.count, pos.file.lastPathComponent)
         } else {
             collectionNow = nil
         }
@@ -208,8 +208,8 @@ final class SettingsModel: ObservableObject {
         let panel = NSOpenPanel()
         panel.canChooseDirectories = true
         panel.canChooseFiles = false
-        panel.prompt = "Usar esta pasta"
-        panel.message = "Escolha uma pasta com GIFs, vídeos ou imagens animadas."
+        panel.prompt = L("Usar esta pasta")
+        panel.message = L("Escolha uma pasta com GIFs, vídeos ou imagens animadas.")
         guard panel.runModal() == .OK, let url = panel.url else { return }
         app.collection.setFolder(url)
         refreshCollection()
@@ -233,7 +233,7 @@ final class SettingsModel: ObservableObject {
             do {
                 if newValue { try service.register() } else { try service.unregister() }
             } catch {
-                app.showError("Não foi possível alterar \"Abrir no login\"", error)
+                app.showError(L("Não foi possível alterar \"Abrir no login\""), error)
             }
             loginStatus = service.status
         }
@@ -396,9 +396,9 @@ private struct Row<Control: View>: View {
     var body: some View {
         HStack(alignment: .center, spacing: 10) {
             VStack(alignment: .leading, spacing: 2) {
-                Text(title)
+                Text(L(title))
                 if let caption {
-                    Text(caption).font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+                    Text(L(caption)).font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
                 }
             }
             Spacer(minLength: 16)
@@ -420,7 +420,7 @@ private struct InfoButton: View {
         .buttonStyle(.borderless)
         .help("Mais detalhes")
         .popover(isPresented: $shown, arrowEdge: .bottom) {
-            Text(text).font(.callout).fixedSize(horizontal: false, vertical: true).frame(width: 300).padding(16)
+            Text(L(text)).font(.callout).fixedSize(horizontal: false, vertical: true).frame(width: 300).padding(16)
         }
     }
 }
@@ -441,7 +441,7 @@ private struct Fact: View {
     var body: some View {
         HStack(alignment: .firstTextBaseline, spacing: 10) {
             Image(systemName: symbol).foregroundStyle(.secondary).frame(width: 18)
-            Text(text).fixedSize(horizontal: false, vertical: true)
+            Text(L(text)).fixedSize(horizontal: false, vertical: true)
         }
     }
 }
@@ -467,7 +467,7 @@ private struct GeneralPane: View {
                 Row("Procurar automaticamente", caption: "Confere uma vez por dia e pergunta antes de instalar.") {
                     Switch(isOn: $model.autoUpdates)
                 }
-                Row("Versão \(AboutPane.shortVersion)") {
+                Row(String(format: L("Versão %@"), AboutPane.shortVersion)) {
                     Button("Procurar agora…") { model.checkForUpdates() }
                 }
             }
@@ -496,7 +496,7 @@ private struct DisplayPane: View {
             } header: {
                 Text("Ajuste")
             } footer: {
-                Text(model.fit.detail + " Só faz diferença quando a proporção do arquivo é diferente da tela.")
+                Text(model.fit.detail + L(" Só faz diferença quando a proporção do arquivo é diferente da tela."))
                     .font(.caption).foregroundStyle(.secondary)
             }
             Section {
@@ -568,13 +568,13 @@ private struct CollectionPane: View {
     var body: some View {
         Pane(tab: .collection) {
             Section {
-                Row(model.collectionFolder?.lastPathComponent ?? "Nenhuma pasta escolhida",
-                    caption: model.collectionFolder.map { _ in model.collectionCount == 1 ? "1 arquivo" : "\(model.collectionCount) arquivos" }
+                Row(model.collectionFolder?.lastPathComponent ?? L("Nenhuma pasta escolhida"),
+                    caption: model.collectionFolder.map { _ in model.collectionCount == 1 ? L("1 arquivo") : String(format: L("%d arquivos"), model.collectionCount) }
                         ?? "GIFs, vídeos e imagens animadas de uma pasta, sem subpastas.") {
                     if model.collectionFolder != nil {
                         Button("Tirar") { model.clearCollectionFolder() }
                     }
-                    Button(model.collectionFolder == nil ? "Escolher pasta…" : "Trocar…") { model.chooseCollectionFolder() }
+                    Button(LocalizedStringKey(model.collectionFolder == nil ? "Escolher pasta…" : "Trocar…")) { model.chooseCollectionFolder() }
                 }
             } header: {
                 Text("Pasta")
@@ -641,7 +641,7 @@ private struct PausesPane: View {
                 Row("O Mac está na bateria", caption: "Economiza carga longe da tomada.") {
                     Switch(isOn: $model.pauseOnBattery)
                 }
-                Row("A bateria está baixa", caption: "Fora da tomada, com menos de \(Preferences.lowBatteryLevel)% de carga.") {
+                Row("A bateria está baixa", caption: String(format: L("Fora da tomada, com menos de %d%% de carga."), Preferences.lowBatteryLevel)) {
                     Switch(isOn: $model.pauseOnLowBattery)
                 }
                 Row("Reduzir movimento está ligado", caption: "Segue Acessibilidade › Tela › Reduzir movimento.",
@@ -707,22 +707,22 @@ private struct PerformancePane: View {
             Section("Cache") {
                 Row("Cópias otimizadas",
                     caption: ByteCountFormatter.string(fromByteCount: model.cacheBytes, countStyle: .file)
-                        + " · apagados após 30 dias sem uso") {
+                        + L(" · apagados após 30 dias sem uso")) {
                     Button("Limpar") { model.clearCache() }.disabled(model.cacheBytes == 0)
                 }
             }
             Section {
-                Row("CPU média do Ondo", caption: String(format: "%.2f%% · como no Monitor de Atividade", model.usage.cpuPercent)) {
+                Row("CPU média do Ondo", caption: String(format: L("%.2f%% · como no Monitor de Atividade"), model.usage.cpuPercent)) {
                     EmptyView()
                 }
-                Row("Tempo pausado", caption: String(format: "%.0f%% do tempo, sem desenhar nada", model.usage.pausedPercent)) {
+                Row("Tempo pausado", caption: String(format: L("%.0f%% do tempo, sem desenhar nada"), model.usage.pausedPercent)) {
                     EmptyView()
                 }
                 Row("Memória agora", caption: model.usage.memoryMB.map { String(format: "%.0f MB", $0) } ?? "-") {
                     EmptyView()
                 }
             } header: {
-                Text(model.usage.minutes >= 59 ? "Última hora" : String(format: "Últimos %.0f min", max(1, model.usage.minutes)))
+                Text(model.usage.minutes >= 59 ? L("Última hora") : String(format: L("Últimos %.0f min"), max(1, model.usage.minutes)))
             } footer: {
                 Text("Vídeos são decodificados pelo macOS, no processo VTDecoderXPCService, que não entra nesta conta.")
                     .font(.caption).foregroundStyle(.secondary)
@@ -749,7 +749,7 @@ private struct AboutPane: View {
                 .shadow(color: .black.opacity(0.25), radius: 12, y: 6)
             Text("Ondo").font(.system(size: 32, weight: .semibold, design: .rounded)).padding(.top, 4)
             Text("Wallpaper animado para macOS").foregroundStyle(.secondary)
-            Text("Versão \(Self.shortVersion) (\(build))").font(.callout).monospacedDigit().foregroundStyle(.tertiary)
+            Text(String(format: L("Versão %@ (%@)"), Self.shortVersion, build)).font(.callout).monospacedDigit().foregroundStyle(.tertiary)
             Link(destination: URL(string: "https://github.com/Ozix-3z/releases/releases")!) {
                 Label("Novidades", systemImage: "sparkles")
             }
@@ -759,7 +759,7 @@ private struct AboutPane: View {
                 copied = true
                 DispatchQueue.main.asyncAfter(deadline: .now() + 2) { copied = false }
             } label: {
-                Label(copied ? "Copiado" : "Copiar diagnóstico", systemImage: copied ? "checkmark" : "doc.on.doc")
+                Label(LocalizedStringKey(copied ? "Copiado" : "Copiar diagnóstico"), systemImage: copied ? "checkmark" : "doc.on.doc")
             }
             .help("Versão, monitores, opções e as últimas linhas do log, para colar num relato de problema. Só nomes de arquivo, sem as pastas.")
             .padding(.top, 2)

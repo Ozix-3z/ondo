@@ -1,5 +1,5 @@
 #!/bin/bash
-# Teste automático do Ondo: builda, roda uma cópia isolada (bundle ID próprio, sem mexer nas suas
+# Teste automático do Ondo (sempre em português: os checks leem o status do log): builda, roda uma cópia isolada (bundle ID próprio, sem mexer nas suas
 # preferências nem no fundo do sistema) e confere janelas, formatos, memória, leaks, CPU, alerta e instância única.
 # Uso: scripts/smoke.sh [--login]   (--login também testa "Abrir no login"; o macOS mostra um aviso de item de login)
 set -uo pipefail
@@ -54,7 +54,7 @@ SCALE=$("$TMP/env")
 MEM_LIMIT=$([ "${SCALE:-2}" -lt 2 ] && echo 656 || echo 400)
 echo "   tela @${SCALE:-?}x"
 
-ONDO_SMOKE=1 "$APP/Contents/MacOS/Ondo" >"$TMP/log" 2>&1 &
+ONDO_SMOKE=1 "$APP/Contents/MacOS/Ondo" -AppleLanguages "(pt-BR)" >"$TMP/log" 2>&1 &
 PID=$!
 trap 'kill $PID 2>/dev/null; cp "$TMP/log" build/smoke-last.log 2>/dev/null; defaults delete $ID >/dev/null 2>&1; rm -f ~/Library/Preferences/$ID.plist; rm -rf "$TMP" ~/Library/Caches/$ID' EXIT
 sleep 2
@@ -108,7 +108,7 @@ PCT=$(echo "$A $B" | awk '{ printf "%.2f", ($2 - $1) / 20 * 100 }')
 check "CPU < 1% em 20 s com o GIF (${PCT}%)" "awk 'BEGIN { exit !($PCT < 1) }'"
 
 echo "== robustez"
-ONDO_SMOKE=1 "$APP/Contents/MacOS/Ondo" >/dev/null 2>&1 &
+ONDO_SMOKE=1 "$APP/Contents/MacOS/Ondo" -AppleLanguages "(pt-BR)" >/dev/null 2>&1 &
 SECOND=$!
 sleep 3
 check "segunda instância encerra sozinha" "! kill -0 $SECOND 2>/dev/null"
@@ -127,7 +127,7 @@ echo "== GIF grande como vídeo (opção Otimizar GIFs grandes, desligada por pa
 check "padrão: GIF não foi convertido" "! grep -q 'convertido em vídeo' '$TMP/log'"
 kill "$PID" 2>/dev/null; wait "$PID" 2>/dev/null; sleep 1
 defaults write "$ID" optimizeLargeGIFs -bool true
-restart() { ONDO_SMOKE=1 "$APP/Contents/MacOS/Ondo" >>"$TMP/log" 2>&1 & PID=$!; sleep 2; }
+restart() { ONDO_SMOKE=1 "$APP/Contents/MacOS/Ondo" -AppleLanguages "(pt-BR)" >>"$TMP/log" 2>&1 & PID=$!; sleep 2; }
 restart
 # test.gif tem ~220 MB decodificado: passa do limite de 64 MB e vira vídeo em cache (GIFTranscoder).
 for _ in $(seq 60); do grep -q 'test.gif agora toca como vídeo' "$TMP/log" && break; sleep 0.5; done
@@ -142,11 +142,11 @@ check "reaberto direto do vídeo em cache" "grep -q 'test.gif (vídeo otimizado)
 
 echo "== Mac quente (ONDO_FAKE_THERMAL)"
 kill "$PID" 2>/dev/null; wait "$PID" 2>/dev/null; sleep 1
-ONDO_SMOKE=1 ONDO_FAKE_THERMAL=serious "$APP/Contents/MacOS/Ondo" >>"$TMP/log" 2>&1 & PID=$!
+ONDO_SMOKE=1 ONDO_FAKE_THERMAL=serious "$APP/Contents/MacOS/Ondo" -AppleLanguages "(pt-BR)" >>"$TMP/log" 2>&1 & PID=$!
 for _ in $(seq 30); do grep -q 'Pausado — Mac quente' "$TMP/log" && break; sleep 0.5; done
 check "pausa com o Mac quente" "grep -q 'Pausado — Mac quente' '$TMP/log'"
 kill "$PID" 2>/dev/null; wait "$PID" 2>/dev/null; sleep 1
-ONDO_SMOKE=1 ONDO_FAKE_REDUCE_MOTION=1 "$APP/Contents/MacOS/Ondo" >>"$TMP/log" 2>&1 & PID=$!
+ONDO_SMOKE=1 ONDO_FAKE_REDUCE_MOTION=1 "$APP/Contents/MacOS/Ondo" -AppleLanguages "(pt-BR)" >>"$TMP/log" 2>&1 & PID=$!
 for _ in $(seq 30); do grep -q 'Pausado — Reduzir movimento' "$TMP/log" && break; sleep 0.5; done
 check "pausa com Reduzir movimento" "grep -q 'Pausado — Reduzir movimento' '$TMP/log'"
 
@@ -180,7 +180,7 @@ echo "== coleção (pasta que troca sozinha)"
 kill "$PID" 2>/dev/null; wait "$PID" 2>/dev/null; sleep 1
 mkdir -p "$TMP/colecao"; cp "$M/quadrado.gif" "$TMP/colecao/1-quadrado.gif"; cp "$M/test.mp4" "$TMP/colecao/2-video.mp4"
 BEFORE=$(defaults read "$ID" recentFiles 2>/dev/null | grep -c "length =")
-ONDO_SMOKE=1 ONDO_COLLECTION_FOLDER="$TMP/colecao" ONDO_COLLECTION_SECONDS=4 "$APP/Contents/MacOS/Ondo" >>"$TMP/log" 2>&1 & PID=$!
+ONDO_SMOKE=1 ONDO_COLLECTION_FOLDER="$TMP/colecao" ONDO_COLLECTION_SECONDS=4 "$APP/Contents/MacOS/Ondo" -AppleLanguages "(pt-BR)" >>"$TMP/log" 2>&1 & PID=$!
 for _ in $(seq 40); do grep -q 'coleção -> 1-quadrado.gif' "$TMP/log" && break; sleep 0.25; done
 check "coleção começa pelo primeiro arquivo" "grep -q 'coleção -> 1-quadrado.gif' '$TMP/log'"
 for _ in $(seq 40); do grep -q 'coleção -> 2-video.mp4' "$TMP/log" && break; sleep 0.25; done
@@ -193,7 +193,7 @@ check "trocas da coleção não entram nos Recentes ($BEFORE → $AFTER)" "[ '$B
 if [ "${1:-}" = "--login" ]; then
     echo "== abrir no login"
     kill "$PID" 2>/dev/null; sleep 1 # senão a trava de instância única encerra a checagem
-    OUT=$(ONDO_CHECK_LOGIN=1 "$APP/Contents/MacOS/Ondo" 2>/dev/null)
+    OUT=$(ONDO_CHECK_LOGIN=1 "$APP/Contents/MacOS/Ondo" -AppleLanguages "(pt-BR)" 2>/dev/null)
     echo "         $OUT  (0=desligado 1=ligado 2=precisa aprovar)"
     check "registrar e desfazer o item de login" "echo '$OUT' | grep -qE 'registrado=(1|2) depois=0'"
 fi
