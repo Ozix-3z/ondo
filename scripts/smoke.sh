@@ -42,6 +42,17 @@ let mine = all.filter { $0[kCGWindowOwnerPID as String] as? Int32 == pid }.map {
 print(mine.filter { $0 == Int(CGWindowLevelForKey(.desktopWindow)) }.count, NSScreen.screens.count, mine.filter { (1..<20).contains($0) }.count)
 SWIFT
 swiftc -o "$TMP/win" "$TMP/win.swift" 2>/dev/null
+# "<menor escala das telas> <1 se decodifica HEVC por hardware>"
+cat > "$TMP/env.swift" <<'SWIFT'
+import AppKit
+import VideoToolbox
+print(Int(NSScreen.screens.map(\.backingScaleFactor).min() ?? 2), VTIsHardwareDecodeSupported(kCMVideoCodecType_HEVC) ? 1 : 0)
+SWIFT
+swiftc -o "$TMP/env" "$TMP/env.swift" 2>/dev/null
+read -r SCALE HWDEC <<<"$("$TMP/env")"
+# Tela não-Retina: o GIF ganha quadros no tamanho exato da tela (Lanczos), até 256 MB a mais (ver README).
+MEM_LIMIT=$([ "${SCALE:-2}" -lt 2 ] && echo 656 || echo 400)
+echo "   tela @${SCALE:-?}x, HEVC por hardware: $([ "${HWDEC:-0}" = 1 ] && echo sim || echo não)"
 
 ONDO_SMOKE=1 "$APP/Contents/MacOS/Ondo" >"$TMP/log" 2>&1 &
 PID=$!
@@ -66,7 +77,7 @@ check "GIF carregado" "use test.gif"
 read -r DESK SCREENS _ <<<"$("$TMP/win" "$PID")"
 check "1 janela por monitor no nível do desktop ($DESK/$SCREENS)" "[ '$DESK' = '$SCREENS' ]"
 MB=$(footprint_mb)
-check "memória com o GIF de teste < 400 MB (${MB} MB)" "[ ${MB:-9999} -lt 400 ]"
+check "memória com o GIF de teste < $MEM_LIMIT MB (${MB} MB)" "[ ${MB:-9999} -lt $MEM_LIMIT ]"
 check "PNG animado (APNG) carregado" "use test.png"
 if [ -f "$M/test.webp" ]; then check "WebP animado carregado" "use test.webp"; fi
 check "MP4 carregado" "use test.mp4"
@@ -84,11 +95,18 @@ if [ "${LEAKS:-x}" != 0 ]; then
 fi
 A=$(cpu_seconds); sleep 20; B=$(cpu_seconds)
 PCT=$(echo "$A $B" | awk '{ printf "%.2f", ($2 - $1) / 20 * 100 }')
-check "CPU < 1% em 20 s com o GIF (${PCT}%)" "awk 'BEGIN { exit !($PCT < 1) }'"
+# O test.gif já toca como vídeo convertido. Sem decodificador de hardware (ex.: Mac virtual do CI), o vídeo é
+# decodificado na CPU e o número não representa um Mac de verdade: mostra sem reprovar.
+if [ "${HWDEC:-0}" = 1 ]; then
+    check "CPU < 1% em 20 s com o GIF (${PCT}%)" "awk 'BEGIN { exit !($PCT < 1) }'"
+else
+    echo "  info   CPU em 20 s com o GIF: ${PCT}% (sem decodificador de hardware: não avaliado)"
+fi
 # test.gif tem ~220 MB decodificado: passa do limite de 64 MB e vira vídeo em cache (GIFTranscoder).
 check "GIF grande convertido em vídeo" "grep -q 'convertido em vídeo' '$TMP/log'"
 check "GIF grande reaberto direto do vídeo em cache" "grep -q 'test.gif (vídeo otimizado)' '$TMP/log'"
-echo "         memória depois das trocas: $(footprint_mb) MB"
+MB=$(footprint_mb)
+check "memória com o GIF já como vídeo < 150 MB (${MB} MB)" "[ ${MB:-9999} -lt 150 ]"
 
 echo "== robustez"
 ONDO_SMOKE=1 "$APP/Contents/MacOS/Ondo" >/dev/null 2>&1 &
