@@ -139,7 +139,7 @@ final class CollectionRotator {
     func stopForManualChoice() {
         guard Preferences.collectionMode != .off else { return }
         Preferences.collectionMode = .off
-        NSLog("Ondo: coleção desligada (arquivo escolhido à mão)")
+        ondoLog("coleção desligada (arquivo escolhido à mão)")
         reschedule(applyNow: false)
     }
 
@@ -189,7 +189,7 @@ final class CollectionRotator {
 
     private func show(_ url: URL) {
         guard app.defaultFile != url else { return }
-        NSLog("Ondo: coleção -> %@", url.lastPathComponent)
+        ondoLog("coleção -> %@", url.lastPathComponent)
         app.open(url, fromCollection: true)
     }
 }

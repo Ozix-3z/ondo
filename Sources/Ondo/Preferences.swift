@@ -141,6 +141,7 @@ enum Preferences {
         static let pauseOnVideo = "pauseOnVideo"
         static let pauseOnMusic = "pauseOnMusic"
         static let pauseWhenHot = "pauseWhenHot"
+        static let respectReduceMotion = "respectReduceMotion"
         static let pauseOnLowBattery = "pauseOnLowBattery"
         static let userPaused = "userPaused"
         static let focusPause = "focusPause"
@@ -203,6 +204,12 @@ enum Preferences {
     }
 
     static let lowBatteryLevel = 20
+
+    /// Pausa com "Reduzir movimento" ligado nos Ajustes de Acessibilidade. Ligado por padrão.
+    static var respectReduceMotion: Bool {
+        get { defaults.object(forKey: Key.respectReduceMotion) as? Bool ?? true }
+        set { defaults.set(newValue, forKey: Key.respectReduceMotion) }
+    }
 
     static var focusPause: FocusPause {
         get { defaults.string(forKey: Key.focusPause).flatMap(FocusPause.init) ?? .screen }

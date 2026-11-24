@@ -145,6 +145,10 @@ kill "$PID" 2>/dev/null; wait "$PID" 2>/dev/null; sleep 1
 ONDO_SMOKE=1 ONDO_FAKE_THERMAL=serious "$APP/Contents/MacOS/Ondo" >>"$TMP/log" 2>&1 & PID=$!
 for _ in $(seq 30); do grep -q 'Pausado — Mac quente' "$TMP/log" && break; sleep 0.5; done
 check "pausa com o Mac quente" "grep -q 'Pausado — Mac quente' '$TMP/log'"
+kill "$PID" 2>/dev/null; wait "$PID" 2>/dev/null; sleep 1
+ONDO_SMOKE=1 ONDO_FAKE_REDUCE_MOTION=1 "$APP/Contents/MacOS/Ondo" >>"$TMP/log" 2>&1 & PID=$!
+for _ in $(seq 30); do grep -q 'Pausado — Reduzir movimento' "$TMP/log" && break; sleep 0.5; done
+check "pausa com Reduzir movimento" "grep -q 'Pausado — Reduzir movimento' '$TMP/log'"
 
 echo "== vídeo otimizado (tamanho da tela e 30 fps, padrão)"
 kill "$PID" 2>/dev/null; wait "$PID" 2>/dev/null; sleep 1

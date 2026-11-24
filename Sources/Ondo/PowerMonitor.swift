@@ -11,6 +11,8 @@ final class PowerMonitor: NSObject {
     private(set) var batteryLevel: Int?
     /// Mac esquentando (estado térmico sério ou crítico): o macOS já está reduzindo o desempenho.
     private(set) var thermalHot = false
+    /// Acessibilidade › Tela › Reduzir movimento.
+    private(set) var reduceMotion = false
     private var batterySource: CFRunLoopSource?
 
     // nome da notificação -> (motivo, ativa?)
@@ -57,6 +59,20 @@ final class PowerMonitor: NSObject {
         NotificationCenter.default.addObserver(self, selector: #selector(thermalStateChanged),
                                                name: ProcessInfo.thermalStateDidChangeNotification, object: nil)
         refreshThermal()
+        ws.addObserver(self, selector: #selector(refreshReduceMotion),
+                       name: NSWorkspace.accessibilityDisplayOptionsDidChangeNotification, object: nil)
+        refreshReduceMotion()
+    }
+
+    @objc private func refreshReduceMotion() {
+        var on = NSWorkspace.shared.accessibilityDisplayShouldReduceMotion
+        // ONDO_FAKE_REDUCE_MOTION=1: só no teste automático (scripts/smoke.sh).
+        if ProcessInfo.processInfo.environment["ONDO_SMOKE"] != nil,
+           ProcessInfo.processInfo.environment["ONDO_FAKE_REDUCE_MOTION"] == "1" { on = true }
+        guard on != reduceMotion else { return }
+        reduceMotion = on
+        ondoLog("reduce motion %@", on ? "on" : "off")
+        onChange?()
     }
 
     /// Também chega fora da main thread.
@@ -72,7 +88,7 @@ final class PowerMonitor: NSObject {
         let hot = state == .serious || state == .critical
         guard hot != thermalHot else { return }
         thermalHot = hot
-        NSLog("Ondo: thermal %@", hot ? "hot" : "ok")
+        ondoLog("thermal %@", hot ? "hot" : "ok")
         onChange?()
     }
 
@@ -85,7 +101,7 @@ final class PowerMonitor: NSObject {
         let on = ProcessInfo.processInfo.isLowPowerModeEnabled
         guard on != reasons.contains("lowpower") else { return }
         if on { reasons.insert("lowpower") } else { reasons.remove("lowpower") }
-        NSLog("Ondo: lowpower %@", on ? "on" : "off")
+        ondoLog("lowpower %@", on ? "on" : "off")
         onChange?()
     }
 
@@ -98,7 +114,7 @@ final class PowerMonitor: NSObject {
     @objc private func handle(_ note: Notification) {
         guard let (reason, active) = workspaceEvents[note.name] ?? distributedEvents[note.name] else { return }
         if active { reasons.insert(reason) } else { reasons.remove(reason) }
-        NSLog("Ondo: %@ %@", reason, active ? "on" : "off")
+        ondoLog("%@ %@", reason, active ? "on" : "off")
         onChange?()
     }
 

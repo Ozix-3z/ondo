@@ -20,7 +20,7 @@ enum VideoOptimizer {
     static func target(for url: URL, settings: LighterCopySettings) async -> Target? {
         guard let info = try? await info(url) else { return nil }
         let (size, fps) = info
-        NSLog("Ondo: vídeo %@: %dx%d %.0f fps", url.lastPathComponent, Int(size.width), Int(size.height), fps)
+        ondoLog("vídeo %@: %dx%d %.0f fps", url.lastPathComponent, Int(size.width), Int(size.height), fps)
 
         // Cobre a maior tela (o modo Preencher corta o que sobra): nunca aumenta.
         var scale = 1.0

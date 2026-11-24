@@ -13,6 +13,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private var settings: SettingsWindowController? // só existe com o painel aberto
     private var welcome: WelcomeWindowController? // só existe com as boas-vindas abertas
     private(set) lazy var collection = CollectionRotator(app: self)
+    let usage = UsageMonitor()
     let updater = SPUStandardUpdaterController(startingUpdater: true, updaterDelegate: nil, userDriverDelegate: nil)
 
     /// Arquivos carregados. O mesmo arquivo em vários monitores usa o mesmo renderer
@@ -39,7 +40,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     func applicationDidFinishLaunching(_ notification: Notification) {
         if let id = Bundle.main.bundleIdentifier,
            NSRunningApplication.runningApplications(withBundleIdentifier: id).contains(where: { $0 != .current }) {
-            NSLog("Ondo: já existe outra instância rodando; encerrando esta")
+            ondoLog("já existe outra instância rodando; encerrando esta")
             NSApp.terminate(nil)
             return
         }
@@ -55,6 +56,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         NSWorkspace.shared.notificationCenter.addObserver(self, selector: #selector(flushSystemWallpaper),
                                                           name: NSWorkspace.willPowerOffNotification, object: nil)
         power.start()
+        usage.start()
         focus.onChange = { [weak self] in self?.updatePlayback() }
         focus.start()
         updateWatching()
@@ -194,7 +196,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                 }
                 if media[url] == nil, let renderer {
                     media[url] = Media(renderer: renderer, scopedURL: accessing ? url : nil, transcoded: transcoded)
-                    NSLog("Ondo: loaded %@%@", url.path, transcoded ? " (vídeo otimizado)" : "")
+                    ondoLog("loaded %@%@", url.path, transcoded ? " (vídeo otimizado)" : "")
                     if let plan, !transcoded { startCopy(plan, settings: settings) }
                 } else if accessing {
                     url.stopAccessingSecurityScopedResource() // carregado em paralelo por outro caminho
@@ -231,11 +233,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             do {
                 try await plan.make()
                 ok = true
-                NSLog("Ondo: %@ %@ em %.1f s", url.lastPathComponent, plan.summary, Date().timeIntervalSince(start))
+                ondoLog("%@ %@ em %.1f s", url.lastPathComponent, plan.summary, Date().timeIntervalSince(start))
             } catch is CancellationError {
                 return
             } catch {
-                NSLog("Ondo: não deu para otimizar %@: %@", url.lastPathComponent, error.localizedDescription)
+                ondoLog("não deu para otimizar %@: %@", url.lastPathComponent, error.localizedDescription)
             }
             if Task.isCancelled { return }
             await self?.copyFinished(url, copy: ok ? plan.dest : nil, settings: settings)
@@ -250,7 +252,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             guard let renderer = try? await VideoRenderer.load(url: copy) else { transcodeSkipped.insert(url); return }
             guard let current = media[url], !current.transcoded, settings == copySettings else { return }
             media[url] = Media(renderer: renderer, scopedURL: current.scopedURL, transcoded: true)
-            NSLog("Ondo: %@ agora toca a cópia otimizada", url.lastPathComponent)
+            ondoLog("%@ agora toca a cópia otimizada", url.lastPathComponent)
             refreshScreens()
         }
     }
@@ -299,7 +301,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             guard let url = url(for: c.uuid) else { c.hide(); stillURLs[c.uuid] = nil; continue }
             if let m = media[url] {
                 if c.renderer !== m.renderer {
-                    NSLog("Ondo: %@ -> %@", c.name, url.lastPathComponent)
+                    ondoLog("%@ -> %@", c.name, url.lastPathComponent)
                     c.show(m.renderer, fit: fit)
                     // Mesmo arquivo com outro renderer (GIF que virou vídeo): o quadro parado é o mesmo.
                     if stillURLs[c.uuid] != url { SystemWallpaper.apply(url, screen: c.uuid, fit: fit) }
@@ -403,6 +405,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         updateWatching()
     }
 
+    func setRespectReduceMotion(_ on: Bool) {
+        Preferences.respectReduceMotion = on
+        updateWatching()
+    }
+
     func setPauseOnLowBattery(_ on: Bool) {
         Preferences.pauseOnLowBattery = on
         updateWatching()
@@ -468,7 +475,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             gone.park()
             parked[uuid] = gone
         }
-        NSLog("Ondo: monitores: %@", screens.map { "\($0.localizedName) \($0.frame)" }.joined(separator: ", "))
+        ondoLog("monitores: %@", screens.map { "\($0.localizedName) \($0.frame)" }.joined(separator: ", "))
         focus.refresh()
         refreshScreens()
     }
@@ -478,6 +485,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     /// Cada monitor pausa sozinho: motivos globais, janela coberta, ou app em foco nele (ou em qualquer um, no modo "todos").
     /// Motivos de energia que dependem de opção nas Preferências (bateria, Mac quente, bateria baixa).
     private var optionalPowerReason: String? {
+        if Preferences.respectReduceMotion && power.reduceMotion { return "Reduzir movimento" }
         if Preferences.pauseWhenHot && power.thermalHot { return "Mac quente" }
         if Preferences.pauseOnBattery && power.onBattery { return "na bateria" }
         if Preferences.pauseOnLowBattery, power.onBattery, let level = power.batteryLevel,
@@ -506,6 +514,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         }
 
         allPaused = !states.isEmpty && states.allSatisfy { $0.reason != nil }
+        usage.setPaused(allPaused || states.isEmpty)
         if states.isEmpty {
             statusLines = []
         } else if Set(states.map { $0.reason ?? "" }).count == 1 {
@@ -518,14 +527,55 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         let log = statusLines.joined(separator: " | ")
         if log != lastLog {
             lastLog = log
-            NSLog("Ondo: %@ [foco: %@]", log, NSWorkspace.shared.frontmostApplication?.localizedName ?? "-")
+            ondoLog("%@ [foco: %@]", log, NSWorkspace.shared.frontmostApplication?.localizedName ?? "-")
         }
+    }
+
+    // MARK: - Diagnóstico
+
+    /// Texto para colar num relato de problema ("Copiar diagnóstico" na aba Sobre). Sem caminhos completos:
+    /// só nomes de arquivo, para não expor pastas do usuário.
+    func diagnostics() -> String {
+        let info = Bundle.main.infoDictionary ?? [:]
+        var model = [CChar](repeating: 0, count: 64)
+        var size = model.count
+        sysctlbyname("hw.model", &model, &size, nil, 0)
+        let os = ProcessInfo.processInfo.operatingSystemVersion
+        let report = usage.report()
+        var lines = [
+            "Ondo \(info["CFBundleShortVersionString"] ?? "?") (\(info["CFBundleVersion"] ?? "?"))"
+                + " · macOS \(os.majorVersion).\(os.minorVersion).\(os.patchVersion) · \(String(cString: model))",
+            "",
+            "Monitores:",
+        ]
+        for c in controllers {
+            let file = url(for: c.uuid)?.lastPathComponent ?? "nenhum"
+            let kind = media[url(for: c.uuid) ?? URL(fileURLWithPath: "/")].map { $0.transcoded ? "cópia otimizada" : "original" } ?? "-"
+            lines.append("- \(c.name): \(Int(c.frame.width))x\(Int(c.frame.height)) @\(Int(c.scale))x · \(file) (\(kind))")
+        }
+        lines += ["", "Estado: " + (statusLines.isEmpty ? "sem wallpaper" : statusLines.joined(separator: " | "))]
+        lines.append("Opções: ajuste \(Preferences.fitMode.rawValue), fps \(Preferences.videoFrameRate.rawValue), "
+            + "tela \(Preferences.limitVideoToScreen), GIFs grandes \(Preferences.optimizeLargeGIFs), "
+            + "sincronizar \(Preferences.syncScreens), tela de bloqueio \(Preferences.stillAsSystemWallpaper)")
+        lines.append("Pausas: foco \(Preferences.focusPause.rawValue), vídeo \(Preferences.pauseOnVideo), "
+            + "música \(Preferences.pauseOnMusic), bateria \(Preferences.pauseOnBattery), "
+            + "bateria baixa \(Preferences.pauseOnLowBattery), quente \(Preferences.pauseWhenHot), "
+            + "reduzir movimento \(Preferences.respectReduceMotion)")
+        lines.append("Energia: na bateria \(power.onBattery), carga \(power.batteryLevel.map { "\($0)%" } ?? "-"), "
+            + "quente \(power.thermalHot), motivos [\(power.reasons.sorted().joined(separator: ", "))]")
+        if let pos = collection.position {
+            lines.append("Coleção: \(Preferences.collectionMode.rawValue), \(pos.index + 1) de \(pos.count)")
+        }
+        lines.append(String(format: "Uso (%.0f min): CPU %.2f%%, pausado %.0f%%, memória %@", report.minutes,
+                            report.cpuPercent, report.pausedPercent, report.memoryMB.map { String(format: "%.0f MB", $0) } ?? "-"))
+        lines += ["", "Log:"] + RecentLog.shared.all
+        return lines.joined(separator: "\n")
     }
 
     // MARK: - Erros e teste
 
     func showError(_ title: String, _ error: Error) {
-        NSLog("Ondo: erro: %@ — %@", title, error.localizedDescription)
+        ondoLog("erro: %@ — %@", title, error.localizedDescription)
         if #available(macOS 14.0, *) { NSApp.activate() } else { NSApp.activate(ignoringOtherApps: true) }
         let alert = NSAlert()
         alert.messageText = title
