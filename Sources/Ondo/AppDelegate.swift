@@ -11,6 +11,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private let focus = FocusMonitor()
     private var statusMenu: StatusMenu?
     private var settings: SettingsWindowController? // só existe com o painel aberto
+    private var welcome: WelcomeWindowController? // só existe com as boas-vindas abertas
     private(set) lazy var collection = CollectionRotator(app: self)
     let updater = SPUStandardUpdaterController(startingUpdater: true, updaterDelegate: nil, userDriverDelegate: nil)
 
@@ -66,7 +67,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         // Fora do applicationDidFinishLaunching, para um eventual alerta não rodar durante o launch.
         DispatchQueue.main.async { [self] in restoreSavedFiles() }
         // ONDO_SETTINGS_TAB=<aba>: abre as Preferências nessa aba (desenvolvimento e scripts/screenshots.sh).
-        if let raw = ProcessInfo.processInfo.environment["ONDO_SETTINGS_TAB"], let tab = SettingsTab(rawValue: raw) {
+        // ONDO_SETTINGS_TAB=welcome: abre as boas-vindas.
+        let tabEnv = ProcessInfo.processInfo.environment["ONDO_SETTINGS_TAB"]
+        if tabEnv == "welcome" {
+            DispatchQueue.main.async { [self] in showWelcome() }
+        } else if let tab = tabEnv.flatMap(SettingsTab.init) {
             DispatchQueue.main.async { [self] in showSettings(tab) }
         }
     }
@@ -152,6 +157,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         }
         refreshScreens()
         collection.start()
+        // Primeira abertura de verdade (nada salvo): boas-vindas. Quem já usava não vê.
+        if !Preferences.welcomed {
+            if defaultURL != nil || !screenURLs.isEmpty || collection.folderURL != nil {
+                Preferences.welcomed = true
+            } else if ProcessInfo.processInfo.environment["ONDO_SMOKE"] == nil {
+                showWelcome()
+            }
+        }
         if !missing.isEmpty {
             showError("Arquivo não encontrado", LoadError.missing(missing.joined(separator: ", ")))
         }
@@ -408,6 +421,15 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     }
 
     // MARK: - Preferências
+
+    func showWelcome() {
+        if welcome == nil {
+            let window = WelcomeWindowController(app: self)
+            window.onClose = { [weak self] in self?.welcome = nil }
+            welcome = window
+        }
+        welcome?.show()
+    }
 
     func showSettings(_ tab: SettingsTab = .general) {
         if settings == nil {

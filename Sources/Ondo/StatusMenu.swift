@@ -50,6 +50,9 @@ final class StatusMenu: NSObject, NSMenuDelegate, NSWindowDelegate {
 
     private static let glyphs = Dictionary(uniqueKeysWithValues: Glyph.allCases.map { ($0, glyph($0)) })
 
+    /// O ícone da barra (tocando), para mostrar nas boas-vindas.
+    static var menuGlyph: NSImage { glyphs[.playing]! }
+
     /// Ícone da barra, o mesmo desenho do ícone do app: moldura com uma onda (‖ quando tudo está pausado,
     /// onda tracejada enquanto carrega). Template: o macOS escolhe a cor.
     private static func glyph(_ state: Glyph) -> NSImage {
