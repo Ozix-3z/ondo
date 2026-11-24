@@ -1,11 +1,11 @@
 import AppKit
 import QuickLookThumbnailing
-import ServiceManagement
 import Sparkle
 import UniformTypeIdentifiers
 
-/// Ícone na barra de menus. O menu é remontado a cada abertura (e ao vivo enquanto aberto),
-/// então status e checkmarks estão sempre certos. Também aceita arquivo arrastado para o ícone.
+/// Ícone na barra de menus, com o uso do dia a dia; as opções ficam nas Preferências (SettingsWindow).
+/// O menu é remontado a cada abertura (e ao vivo enquanto aberto), então o status está sempre certo.
+/// Também aceita arquivo arrastado para o ícone.
 @MainActor
 final class StatusMenu: NSObject, NSMenuDelegate, NSWindowDelegate {
     private let item = NSStatusBar.system.statusItem(withLength: NSStatusItem.squareLength)
@@ -13,6 +13,8 @@ final class StatusMenu: NSObject, NSMenuDelegate, NSWindowDelegate {
     private var menuIsOpen = false
     private var thumbnails: [URL: NSImage] = [:] // miniaturas dos recentes, enquanto o app roda
     private var waitingThumbnail: [URL: [NSMenuItem]] = [:]
+    private var openRecents: [URL]? // recentes resolvidos uma vez por abertura (o menu é remontado a cada mudança)
+    private var shownGlyph: Glyph?
 
     /// Arquivo recente + destino (nil = todos os monitores).
     private struct RecentChoice {
@@ -34,47 +36,58 @@ final class StatusMenu: NSObject, NSMenuDelegate, NSWindowDelegate {
         refresh()
     }
 
-    /// Chamado quando o estado muda: troca o ícone e, se o menu estiver aberto, atualiza os itens.
+    /// Chamado quando o estado muda: troca o ícone (só se mudou) e, se o menu estiver aberto, atualiza os itens.
     func refresh() {
-        item.button?.image = app.allPaused ? Self.pausedGlyph : Self.playingGlyph
+        let glyph: Glyph = !app.loadingNames.isEmpty ? .loading : app.allPaused ? .paused : .playing
+        if glyph != shownGlyph {
+            shownGlyph = glyph
+            item.button?.image = Self.glyphs[glyph]
+        }
         if menuIsOpen, let menu = item.menu { menuNeedsUpdate(menu) }
     }
 
-    private static let playingGlyph = glyph(paused: false)
-    private static let pausedGlyph = glyph(paused: true)
+    private enum Glyph: CaseIterable { case playing, paused, loading }
 
-    /// Ícone da barra: moldura com uma onda (ou ‖ quando tudo está pausado). Template: o macOS escolhe a cor.
-    private static func glyph(paused: Bool) -> NSImage {
+    private static let glyphs = Dictionary(uniqueKeysWithValues: Glyph.allCases.map { ($0, glyph($0)) })
+
+    /// Ícone da barra, o mesmo desenho do ícone do app: moldura com uma onda (‖ quando tudo está pausado,
+    /// onda tracejada enquanto carrega). Template: o macOS escolhe a cor.
+    private static func glyph(_ state: Glyph) -> NSImage {
         let image = NSImage(size: NSSize(width: 18, height: 18), flipped: false) { _ in
             NSColor.black.setStroke()
-            let frame = NSBezierPath(roundedRect: NSRect(x: 1.5, y: 3.5, width: 15, height: 11), xRadius: 2.5, yRadius: 2.5)
+            let frame = NSBezierPath(roundedRect: NSRect(x: 1.5, y: 3.5, width: 15, height: 11), xRadius: 3, yRadius: 3)
             frame.lineWidth = 1.5
             frame.stroke()
             let mark = NSBezierPath()
-            mark.lineWidth = 1.5
+            mark.lineWidth = 1.6
             mark.lineCapStyle = .round
-            if paused {
+            if state == .paused {
                 for x in [7.5, 10.5] {
                     mark.move(to: NSPoint(x: x, y: 6.5))
                     mark.line(to: NSPoint(x: x, y: 11.5))
                 }
             } else {
+                // Uma onda inteira (crista e vale), como a onda principal do ícone.
                 for i in 0...24 {
                     let t = CGFloat(i) / 24
                     let point = NSPoint(x: 4.5 + t * 9, y: 9 + sin(t * 2 * .pi) * 2.2)
                     i == 0 ? mark.move(to: point) : mark.line(to: point)
                 }
+                if state == .loading { mark.setLineDash([1.6, 2], count: 2, phase: 0) }
             }
             mark.stroke()
             return true
         }
         image.isTemplate = true
-        image.accessibilityDescription = paused ? "Ondo (pausado)" : "Ondo"
+        image.accessibilityDescription = ["Ondo", "Ondo (pausado)", "Ondo (carregando)"][Glyph.allCases.firstIndex(of: state)!]
         return image
     }
 
     func menuWillOpen(_ menu: NSMenu) { menuIsOpen = true }
-    func menuDidClose(_ menu: NSMenu) { menuIsOpen = false }
+    func menuDidClose(_ menu: NSMenu) {
+        menuIsOpen = false
+        openRecents = nil
+    }
 
     func menuNeedsUpdate(_ menu: NSMenu) {
         menu.removeAllItems()
@@ -90,60 +103,15 @@ final class StatusMenu: NSObject, NSMenuDelegate, NSWindowDelegate {
         menu.addItem(.separator())
 
         menu.addItem(entry("Escolher arquivo…", #selector(chooseFile), key: "o"))
-        let recents = Preferences.recentFiles()
+        let recents = openRecents ?? Preferences.recentFiles()
+        openRecents = recents
         menu.addItem(recentsItem(recents, screen: nil, current: files.count == 1 ? files[0] : nil))
         if screens.count > 1 { menu.addItem(monitorsItem(screens, recents: recents)) }
         if !files.isEmpty { menu.addItem(entry("Remover wallpaper", #selector(removeWallpaper))) }
         menu.addItem(entry(app.userPaused ? "Continuar" : "Pausar", #selector(togglePause), key: "p"))
         menu.addItem(.separator())
 
-        menu.addItem(choices("Ajuste", FitMode.allCases.map { ($0.title, $0.rawValue, Preferences.fitMode == $0) },
-                             #selector(setFit)))
-        let sync = entry("Sincronizar monitores", #selector(toggleSync))
-        sync.state = Preferences.syncScreens ? .on : .off
-        menu.addItem(sync)
-        let still = entry("Tela de bloqueio", #selector(toggleStillAsSystemWallpaper))
-        still.state = Preferences.stillAsSystemWallpaper ? .on : .off
-        still.toolTip = "Usa um quadro parado do wallpaper como fundo do sistema: aparece na tela de bloqueio, "
-            + "no login (sem mostrar o fundo antigo antes do Ondo abrir) e no Mission Control."
-        menu.addItem(still)
-        menu.addItem(.separator())
-
-        // Pausas automáticas num submenu só: foco (escolha única), vídeo, música e bateria (liga/desliga).
-        let auto = NSMenu()
-        let focusHeader = NSMenuItem(title: "Com app em foco", action: nil, keyEquivalent: "")
-        focusHeader.isEnabled = false
-        auto.addItem(focusHeader)
-        for mode in FocusPause.allCases {
-            let i = entry(mode.title, #selector(setFocusPause))
-            i.representedObject = mode.rawValue
-            i.state = Preferences.focusPause == mode ? .on : .off
-            i.indentationLevel = 1
-            auto.addItem(i)
-        }
-        auto.addItem(.separator())
-        let video = entry("Com vídeo tocando", #selector(toggleVideo))
-        video.state = Preferences.pauseOnVideo ? .on : .off
-        video.toolTip = "Pausa os monitores onde um app está tocando vídeo (live, YouTube, chamada)."
-        auto.addItem(video)
-        let music = entry("Com música tocando", #selector(toggleMusic))
-        music.state = Preferences.pauseOnMusic ? .on : .off
-        music.toolTip = "Pausa todos os monitores enquanto algum app toca som sem vídeo (Spotify, Música, podcast)."
-        auto.addItem(music)
-        let battery = entry("Na bateria", #selector(toggleBattery))
-        battery.state = Preferences.pauseOnBattery ? .on : .off
-        auto.addItem(battery)
-        let autoItem = NSMenuItem(title: "Pausar automaticamente", action: nil, keyEquivalent: "")
-        autoItem.submenu = auto
-        menu.addItem(autoItem)
-
-        let status = SMAppService.mainApp.status
-        let login = entry(status == .requiresApproval ? "Abrir no login (aprovar nos Ajustes…)" : "Abrir no login",
-                          #selector(toggleLogin))
-        login.state = status == .enabled ? .on : status == .requiresApproval ? .mixed : .off
-        menu.addItem(login)
-        menu.addItem(.separator())
-
+        menu.addItem(entry("Preferências…", #selector(openSettings), key: ","))
         let update = NSMenuItem(title: "Procurar atualizações…",
                                 action: #selector(SPUStandardUpdaterController.checkForUpdates(_:)), keyEquivalent: "")
         update.target = app.updater
@@ -227,19 +195,6 @@ final class StatusMenu: NSObject, NSMenuDelegate, NSWindowDelegate {
         return icon
     }
 
-    private func choices(_ title: String, _ options: [(title: String, value: String, on: Bool)], _ action: Selector) -> NSMenuItem {
-        let sub = NSMenu()
-        for o in options {
-            let i = entry(o.title, action)
-            i.representedObject = o.value
-            i.state = o.on ? .on : .off
-            sub.addItem(i)
-        }
-        let item = NSMenuItem(title: title, action: nil, keyEquivalent: "")
-        item.submenu = sub
-        return item
-    }
-
     private func label(_ title: String) -> NSMenuItem {
         let i = NSMenuItem(title: title, action: nil, keyEquivalent: "")
         i.isEnabled = false
@@ -281,45 +236,9 @@ final class StatusMenu: NSObject, NSMenuDelegate, NSWindowDelegate {
 
     @objc private func togglePause() { app.userPaused.toggle() }
 
-    @objc private func setFit(_ sender: NSMenuItem) {
-        guard let raw = sender.representedObject as? String, let mode = FitMode(rawValue: raw) else { return }
-        app.setFit(mode)
-    }
+    @objc private func openSettings() { app.showSettings() }
 
-    @objc private func setFocusPause(_ sender: NSMenuItem) {
-        guard let raw = sender.representedObject as? String, let mode = FocusPause(rawValue: raw) else { return }
-        app.setFocusPause(mode)
-    }
-
-    @objc private func toggleSync() { app.setSyncScreens(!Preferences.syncScreens) }
-
-    @objc private func toggleStillAsSystemWallpaper() {
-        app.setStillAsSystemWallpaper(!Preferences.stillAsSystemWallpaper)
-    }
-
-    @objc private func toggleVideo() { app.setPauseOnVideo(!Preferences.pauseOnVideo) }
-
-    @objc private func toggleMusic() { app.setPauseOnMusic(!Preferences.pauseOnMusic) }
-
-    @objc private func toggleBattery() {
-        Preferences.pauseOnBattery.toggle()
-        app.updatePlayback()
-    }
-
-    @objc private func toggleLogin() {
-        let service = SMAppService.mainApp
-        if service.status == .requiresApproval { return SMAppService.openSystemSettingsLoginItems() }
-        do {
-            if service.status == .enabled { try service.unregister() } else { try service.register() }
-        } catch {
-            app.showError("Não foi possível alterar \"Abrir no login\"", error)
-        }
-    }
-
-    @objc private func about() {
-        if #available(macOS 14.0, *) { NSApp.activate() } else { NSApp.activate(ignoringOtherApps: true) }
-        NSApp.orderFrontStandardAboutPanel(nil)
-    }
+    @objc private func about() { app.showSettings(.about) }
 
     // MARK: - Arrastar arquivo para o ícone (a janela do botão repassa os eventos para o delegate)
 

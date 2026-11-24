@@ -10,6 +10,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private let power = PowerMonitor()
     private let focus = FocusMonitor()
     private var statusMenu: StatusMenu?
+    private var settings: SettingsWindowController? // só existe com o painel aberto
     let updater = SPUStandardUpdaterController(startingUpdater: true, updaterDelegate: nil, userDriverDelegate: nil)
 
     /// Arquivos carregados. O mesmo arquivo em vários monitores usa o mesmo renderer
@@ -17,16 +18,20 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private struct Media {
         let renderer: Renderer
         let scopedURL: URL? // acesso security-scoped aberto, fechado quando o arquivo sai de uso
+        var transcoded = false // GIF tocando como vídeo convertido (GIFTranscoder)
     }
     private var media: [URL: Media] = [:]
+    private var transcoding: [URL: Task<Void, Never>] = [:]
+    private var transcodeSkipped: Set<URL> = [] // pequeno demais ou falhou: não tenta de novo nesta sessão
     private var loadingURLs: Set<URL> = []
     private var defaultURL: URL? // arquivo de todos os monitores
     private var screenURLs: [String: URL] = [:] // uuid do monitor -> arquivo próprio
     private var pendingChoice: [String: URL] = [:] // destino ("*" ou uuid) -> última escolha ainda carregando
     private var screenSignature = ""
+    private var stillURLs: [String: URL] = [:] // uuid -> arquivo cujo quadro já foi para o fundo do sistema
 
     var userPaused = Preferences.userPaused {
-        didSet { Preferences.userPaused = userPaused; updatePlayback() }
+        didSet { Preferences.userPaused = userPaused; updateWatching() }
     }
 
     func applicationDidFinishLaunching(_ notification: Notification) {
@@ -43,7 +48,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             guard let self else { return }
             // Bloqueando/dormindo: a tela de bloqueio já tem que mostrar o arquivo atual.
             if !self.power.reasons.isEmpty { SystemWallpaper.flush() }
-            self.updatePlayback()
+            self.updateWatching()
         }
         NSWorkspace.shared.notificationCenter.addObserver(self, selector: #selector(flushSystemWallpaper),
                                                           name: NSWorkspace.willPowerOffNotification, object: nil)
@@ -56,6 +61,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         screensChanged()
         // Opção desligada (inclusive vindo da 1.1, que trocava sempre): devolve o fundo original.
         if !Preferences.stillAsSystemWallpaper { SystemWallpaper.restoreAll() }
+        Task.detached(priority: .background) { GIFTranscoder.prune() }
         // Fora do applicationDidFinishLaunching, para um eventual alerta não rodar durante o launch.
         DispatchQueue.main.async { [self] in restoreSavedFiles() }
     }
@@ -143,18 +149,30 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private func load(_ url: URL, done: @escaping (Error?) -> Void) {
         if media[url] != nil { return done(nil) }
         let accessing = url.startAccessingSecurityScopedResource()
-        let maxPixel = NSScreen.screens.map { max($0.frame.width, $0.frame.height) * $0.backingScaleFactor }.max() ?? 2560
+        let maxPixel = maxPixelSize
+        let optimize = Preferences.optimizeLargeGIFs && !url.isVideo
         loadingURLs.insert(url)
         statusMenu?.refresh()
         Task {
             defer { statusMenu?.refresh() }
             do {
-                let renderer: Renderer = url.isVideo
-                    ? try await VideoRenderer.load(url: url)
-                    : try await Task.detached(priority: .userInitiated) { try GIFRenderer(url: url, maxPixelSize: maxPixel) }.value
-                if media[url] == nil {
-                    media[url] = Media(renderer: renderer, scopedURL: accessing ? url : nil)
-                    NSLog("Ondo: loaded %@", url.path)
+                var renderer: Renderer?
+                var transcoded = false
+                // GIF grande já convertido: abre direto o vídeo (rápido e com pouca memória).
+                if optimize, let cached = GIFTranscoder.cached(for: url, maxPixel: maxPixel),
+                   let video = try? await VideoRenderer.load(url: cached) {
+                    renderer = video
+                    transcoded = true
+                }
+                if renderer == nil {
+                    renderer = url.isVideo
+                        ? try await VideoRenderer.load(url: url)
+                        : try await Task.detached(priority: .userInitiated) { try GIFRenderer(url: url, maxPixelSize: maxPixel) }.value
+                }
+                if media[url] == nil, let renderer {
+                    media[url] = Media(renderer: renderer, scopedURL: accessing ? url : nil, transcoded: transcoded)
+                    NSLog("Ondo: loaded %@%@", url.path, transcoded ? " (vídeo otimizado)" : "")
+                    if optimize && !transcoded { startTranscode(url) }
                 } else if accessing {
                     url.stopAccessingSecurityScopedResource() // carregado em paralelo por outro caminho
                 }
@@ -168,16 +186,76 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         }
     }
 
+    /// Lado da maior tela, em pixels: nenhum quadro precisa ser maior que isso.
+    private var maxPixelSize: CGFloat {
+        NSScreen.screens.map { max($0.frame.width, $0.frame.height) * $0.backingScaleFactor }.max() ?? 2560
+    }
+
+    /// Converte o GIF em vídeo em segundo plano; ao terminar, troca o renderer (com o crossfade do show).
+    private func startTranscode(_ url: URL) {
+        guard transcoding[url] == nil, !transcodeSkipped.contains(url) else { return }
+        let maxPixel = maxPixelSize
+        let dest = GIFTranscoder.cacheURL(for: url, maxPixel: maxPixel)
+        transcoding[url] = Task.detached(priority: .utility) { [weak self] in
+            var ok = false
+            if GIFTranscoder.worthTranscoding(url, maxPixel: maxPixel) {
+                let start = Date()
+                do {
+                    try await GIFTranscoder.transcode(url, to: dest, maxPixel: maxPixel)
+                    ok = true
+                    NSLog("Ondo: %@ convertido em vídeo em %.1f s", url.lastPathComponent, Date().timeIntervalSince(start))
+                } catch is CancellationError {
+                    return
+                } catch {
+                    NSLog("Ondo: não deu para converter %@: %@", url.lastPathComponent, error.localizedDescription)
+                }
+            }
+            if Task.isCancelled { return }
+            await self?.transcodeFinished(url, video: ok ? dest : nil)
+        }
+    }
+
+    private func transcodeFinished(_ url: URL, video: URL?) {
+        transcoding[url] = nil
+        guard let video else { transcodeSkipped.insert(url); return }
+        guard media[url]?.transcoded == false, Preferences.optimizeLargeGIFs else { return }
+        Task {
+            guard let renderer = try? await VideoRenderer.load(url: video) else { transcodeSkipped.insert(url); return }
+            guard let current = media[url], !current.transcoded, Preferences.optimizeLargeGIFs else { return }
+            media[url] = Media(renderer: renderer, scopedURL: current.scopedURL, transcoded: true)
+            NSLog("Ondo: %@ agora toca como vídeo", url.lastPathComponent)
+            refreshScreens()
+        }
+    }
+
+    func setOptimizeLargeGIFs(_ on: Bool) {
+        Preferences.optimizeLargeGIFs = on
+        if on {
+            for (url, m) in media where !m.transcoded && !url.isVideo { startTranscode(url) }
+            return
+        }
+        for task in transcoding.values { task.cancel() }
+        transcoding.removeAll()
+        // Volta a tocar o GIF original: sem entrada em `media`, o refreshScreens carrega de novo e faz crossfade.
+        for (url, m) in media where m.transcoded {
+            m.scopedURL?.stopAccessingSecurityScopedResource()
+            media[url] = nil
+        }
+        refreshScreens()
+    }
+
     /// Mostra em cada monitor o arquivo dele, carrega o que faltar e libera o que saiu de uso.
     private func refreshScreens() {
         let fit = Preferences.fitMode
         for c in controllers {
-            guard let url = url(for: c.uuid) else { c.hide(); continue }
+            guard let url = url(for: c.uuid) else { c.hide(); stillURLs[c.uuid] = nil; continue }
             if let m = media[url] {
                 if c.renderer !== m.renderer {
                     NSLog("Ondo: %@ -> %@", c.name, url.lastPathComponent)
                     c.show(m.renderer, fit: fit)
-                    SystemWallpaper.apply(url, screen: c.uuid, fit: fit)
+                    // Mesmo arquivo com outro renderer (GIF que virou vídeo): o quadro parado é o mesmo.
+                    if stillURLs[c.uuid] != url { SystemWallpaper.apply(url, screen: c.uuid, fit: fit) }
+                    stillURLs[c.uuid] = url
                 }
             } else if !loadingURLs.contains(url) {
                 load(url) { [self] error in
@@ -194,7 +272,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             m.scopedURL?.stopAccessingSecurityScopedResource()
             media[url] = nil
         }
-        updatePlayback()
+        for (url, task) in transcoding where !inUse.contains(url) {
+            task.cancel()
+            transcoding[url] = nil
+        }
+        updateWatching()
     }
 
     /// Arquivo salvo que não abre mais: some das preferências para não dar erro em todo launch.
@@ -263,10 +345,31 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         updateWatching()
     }
 
-    /// Só confere janelas e travas (a cada 2 s) se alguma pausa automática estiver ligada.
+    func setPauseOnBattery(_ on: Bool) {
+        Preferences.pauseOnBattery = on
+        updateWatching()
+    }
+
+    /// Só confere janelas e travas (a cada 2 s) se alguma pausa automática estiver ligada e houver o que pausar:
+    /// sem wallpaper, ou com tudo parado por um motivo global (você, tela bloqueada, repouso, bateria), não consulta.
+    /// Pausa por foco, vídeo ou música continua consultando, para saber quando voltar.
     private func updateWatching() {
-        focus.isEnabled = Preferences.focusPause != .off || Preferences.pauseOnVideo || Preferences.pauseOnMusic
+        let wanted = Preferences.focusPause != .off || Preferences.pauseOnVideo || Preferences.pauseOnMusic
+        let globallyPaused = userPaused || !power.reasons.isEmpty || (Preferences.pauseOnBattery && power.onBattery)
+        let enabled = wanted && !globallyPaused && controllers.contains { $0.hasMedia }
+        if focus.isEnabled != enabled { focus.isEnabled = enabled }
         updatePlayback()
+    }
+
+    // MARK: - Preferências
+
+    func showSettings(_ tab: SettingsTab = .general) {
+        if settings == nil {
+            let window = SettingsWindowController(app: self)
+            window.onClose = { [weak self] in self?.settings = nil }
+            settings = window
+        }
+        settings?.show(tab)
     }
 
     /// A notificação também chega por coisas que não mudam nada (ex.: Dock); só reconstrói se a

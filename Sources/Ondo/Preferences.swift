@@ -13,6 +13,15 @@ enum FitMode: String, CaseIterable {
         }
     }
 
+    var detail: String {
+        switch self {
+        case .fill: return "Cobre a tela toda e corta o que sobra nas bordas."
+        case .fit: return "Mostra o arquivo inteiro, com faixas pretas onde faltar."
+        case .stretch: return "Cobre a tela toda, deformando a proporção do arquivo."
+        case .center: return "Tamanho original, no meio da tela, sem redimensionar."
+        }
+    }
+
     var contentsGravity: CALayerContentsGravity {
         switch self {
         case .fill: return .resizeAspectFill
@@ -42,6 +51,14 @@ enum FocusPause: String, CaseIterable {
         case .all: return "Em todos os monitores"
         }
     }
+
+    var detail: String {
+        switch self {
+        case .off: return "O wallpaper continua tocando com qualquer app em foco."
+        case .screen: return "Pausa só os monitores onde o app em foco tem janela. Janelas minimizadas no Stage Manager não contam."
+        case .all: return "Pausa todos os monitores quando o app em foco tem janela em qualquer um deles."
+        }
+    }
 }
 
 enum Preferences {
@@ -59,6 +76,7 @@ enum Preferences {
         static let focusPause = "focusPause"
         static let syncScreens = "syncScreens"
         static let stillAsSystemWallpaper = "stillAsSystemWallpaper"
+        static let optimizeLargeGIFs = "optimizeLargeGIFs"
         static let migrated = "migratedFromLoopWall"
     }
 
@@ -108,6 +126,12 @@ enum Preferences {
     static var stillAsSystemWallpaper: Bool {
         get { defaults.bool(forKey: Key.stillAsSystemWallpaper) }
         set { defaults.set(newValue, forKey: Key.stillAsSystemWallpaper) }
+    }
+
+    /// GIF grande vira vídeo HEVC em cache (ver GIFTranscoder). Ligado por padrão.
+    static var optimizeLargeGIFs: Bool {
+        get { defaults.object(forKey: Key.optimizeLargeGIFs) as? Bool ?? true }
+        set { defaults.set(newValue, forKey: Key.optimizeLargeGIFs) }
     }
 
     static var userPaused: Bool {
