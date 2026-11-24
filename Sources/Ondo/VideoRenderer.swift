@@ -92,9 +92,14 @@ final class VideoRenderer: Renderer {
     }
 }
 
-/// AVPlayerLayer que guarda o próprio looper (o AVPlayerLooper precisa ficar vivo para o loop continuar).
+/// AVPlayerLayer que repete o vídeo sem parar, com uma fila de cópias do item (o que o AVPlayerLooper faz por
+/// dentro). Não usamos o AVPlayerLooper: ele vaza um FigLayerSynchronizer por player, mesmo fora do Ondo
+/// (scripts/avplayer-leak-repro.sh: 0 raízes sem ele, 5 com ele, em 5 players).
 private final class LoopingPlayerLayer: AVPlayerLayer {
-    private var looper: AVPlayerLooper?
+    private var asset: AVAsset?
+    private let ownItems = NSHashTable<AVPlayerItem>.weakObjects()
+    private var endObserver: NSObjectProtocol?
+    private var loggedLoop = false
     var pendingSync = false
     private var readyObservation: NSKeyValueObservation?
     private var readyCallback: (() -> Void)?
@@ -122,13 +127,33 @@ private final class LoopingPlayerLayer: AVPlayerLayer {
         player.isMuted = true
         player.preventsDisplaySleepDuringVideoPlayback = false // não impedir o repouso do monitor
         player.automaticallyWaitsToMinimizeStalling = false // exigido pelo setRate(_:time:atHostTime:)
-        looper = AVPlayerLooper(player: player, templateItem: AVPlayerItem(asset: asset))
+        player.actionAtItemEnd = .advance
+        self.asset = asset
+        // Sempre um item pronto atrás do que toca: a emenda do loop não pausa.
+        for _ in 0..<2 { enqueue(on: player) }
+        endObserver = NotificationCenter.default.addObserver(forName: .AVPlayerItemDidPlayToEndTime, object: nil,
+                                                             queue: .main) { [weak self] note in
+            guard let self, let item = note.object as? AVPlayerItem, self.ownItems.contains(item),
+                  let player = self.player as? AVQueuePlayer else { return }
+            self.enqueue(on: player)
+            if !self.loggedLoop {
+                self.loggedLoop = true
+                NSLog("Ondo: %@ deu a volta", (self.asset as? AVURLAsset)?.url.lastPathComponent ?? "vídeo")
+            }
+        }
         self.player = player
     }
 
-    /// Desliga o layer do player antes de desmontar o player: soltar o player com ele ainda ligado ao layer
-    /// deixava um FigLayerSynchronizer (CoreMedia) preso a cada troca de vídeo (visto pelo `leaks` no smoke).
+    private func enqueue(on player: AVQueuePlayer) {
+        guard let asset else { return }
+        let item = AVPlayerItem(asset: asset)
+        ownItems.add(item)
+        player.insert(item, after: nil)
+    }
+
     func stop() {
+        if let endObserver { NotificationCenter.default.removeObserver(endObserver) }
+        endObserver = nil
         pendingSync = false
         readyObservation?.invalidate()
         readyObservation = nil
@@ -139,8 +164,7 @@ private final class LoopingPlayerLayer: AVPlayerLayer {
         CATransaction.setDisableActions(true)
         self.player = nil
         CATransaction.commit()
-        looper?.disableLooping()
-        looper = nil
         player?.removeAllItems()
+        asset = nil
     }
 }

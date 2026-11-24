@@ -99,6 +99,10 @@ if [ "${LEAKS:-x}" != 0 ] && [ -n "$ROOTS" ]; then
     echo "         raízes do relatório do leaks:"
     echo "$ROOTS" | cut -c1-170 | sed 's/^/         /'
 fi
+# test.mp4 tem 6 s: tocando 8 s, tem que dar a volta (loop por fila, sem o AVPlayerLooper).
+use test.mp4; sleep 8
+check "vídeo repete sozinho (deu a volta)" "grep -q 'deu a volta' '$TMP/log'"
+use test.gif
 A=$(cpu_seconds); sleep 20; B=$(cpu_seconds)
 PCT=$(echo "$A $B" | awk '{ printf "%.2f", ($2 - $1) / 20 * 100 }')
 check "CPU < 1% em 20 s com o GIF (${PCT}%)" "awk 'BEGIN { exit !($PCT < 1) }'"
