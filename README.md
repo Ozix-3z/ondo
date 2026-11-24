@@ -22,7 +22,7 @@ Cada push na `main` roda o Release Please (`.github/workflows/release.yml`). Os 
 
 ## Usar
 
-Abra o `Ondo.app`: aparece um ícone na barra de menus. Para escolher o wallpaper:
+Abra o `Ondo.app`. Na primeira vez, uma janela de boas-vindas ajuda a escolher o wallpaper (um arquivo ou uma pasta) e ligar "Abrir no login". Depois, o Ondo fica num ícone na barra de menus. Para escolher o wallpaper:
 
 - **Escolher arquivo…** (⌘O) aplica em todos os monitores.
 - Arraste o arquivo para o ícone na barra de menus ou para o ícone do app.

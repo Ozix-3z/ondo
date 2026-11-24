@@ -1,5 +1,5 @@
 #!/bin/bash
-# Fotografa cada aba das Preferências, no modo claro e no escuro, em build/screenshots/.
+# Fotografa as boas-vindas e cada aba das Preferências, no modo claro e no escuro, em build/screenshots/.
 # Usa uma cópia isolada (bundle próprio, ONDO_SMOKE=1: não mexe no fundo nem nas suas preferências).
 # Uso: scripts/screenshots.sh   (depois do ./build.sh)
 set -uo pipefail
@@ -30,7 +30,7 @@ swiftc -o "$TMP/win" "$TMP/win.swift" 2>/dev/null
 
 for mode in light dark; do
     if [ $mode = dark ]; then defaults write -g AppleInterfaceStyle Dark; else defaults delete -g AppleInterfaceStyle 2>/dev/null; fi
-    for tab in general display pauses performance about; do
+    for tab in welcome general display collection pauses performance about; do
         ONDO_SMOKE=1 ONDO_SETTINGS_TAB=$tab "$APP/Contents/MacOS/Ondo" >/dev/null 2>&1 &
         PID=$!
         WIN=""

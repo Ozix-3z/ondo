@@ -148,6 +148,7 @@ enum Preferences {
         static let stillAsSystemWallpaper = "stillAsSystemWallpaper"
         static let optimizeLargeGIFs = "optimizeLargeGIFs"
         static let videoFrameRate = "videoFrameRate"
+        static let welcomed = "welcomed"
         static let collectionBookmark = "collectionBookmark"
         static let collectionMode = "collectionMode"
         static let collectionInterval = "collectionInterval"
@@ -236,6 +237,12 @@ enum Preferences {
     static var limitVideoToScreen: Bool {
         get { defaults.object(forKey: Key.limitVideoToScreen) as? Bool ?? true }
         set { defaults.set(newValue, forKey: Key.limitVideoToScreen) }
+    }
+
+    /// Já viu (ou não precisa ver) as boas-vindas.
+    static var welcomed: Bool {
+        get { defaults.bool(forKey: Key.welcomed) }
+        set { defaults.set(newValue, forKey: Key.welcomed) }
     }
 
     // MARK: - Coleção
