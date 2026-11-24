@@ -113,6 +113,12 @@ final class SettingsModel: ObservableObject {
     @Published var optimizeGIFs: Bool {
         didSet { if optimizeGIFs != oldValue { app.setOptimizeLargeGIFs(optimizeGIFs) } }
     }
+    @Published var videoFrameRate: VideoFrameRate {
+        didSet { if videoFrameRate != oldValue { app.setVideoFrameRate(videoFrameRate) } }
+    }
+    @Published var limitVideoToScreen: Bool {
+        didSet { if limitVideoToScreen != oldValue { app.setLimitVideoToScreen(limitVideoToScreen) } }
+    }
     @Published var autoUpdates: Bool {
         didSet { app.updater.updater.automaticallyChecksForUpdates = autoUpdates }
     }
@@ -129,6 +135,8 @@ final class SettingsModel: ObservableObject {
         pauseOnMusic = Preferences.pauseOnMusic
         pauseOnBattery = Preferences.pauseOnBattery
         optimizeGIFs = Preferences.optimizeLargeGIFs
+        videoFrameRate = Preferences.videoFrameRate
+        limitVideoToScreen = Preferences.limitVideoToScreen
         autoUpdates = app.updater.updater.automaticallyChecksForUpdates
     }
 
@@ -157,13 +165,13 @@ final class SettingsModel: ObservableObject {
 
     func refreshCacheSize() {
         Task {
-            let bytes = await Task.detached(priority: .utility) { GIFTranscoder.cacheSize() }.value
+            let bytes = await Task.detached(priority: .utility) { MediaCache.size() }.value
             cacheBytes = bytes
         }
     }
 
     func clearCache() {
-        GIFTranscoder.clearCache()
+        MediaCache.clear()
         refreshCacheSize()
     }
 }
@@ -527,13 +535,29 @@ private struct PerformancePane: View {
     var body: some View {
         Pane(tab: .performance) {
             Section {
+                Row("Quadros por segundo", caption: model.videoFrameRate.detail) {
+                    Picker("", selection: $model.videoFrameRate) {
+                        ForEach(VideoFrameRate.allCases, id: \.self) { Text($0.title).tag($0) }
+                    }
+                    .labelsHidden()
+                    .pickerStyle(.segmented)
+                    .fixedSize()
+                }
+                Row("Ajustar ao tamanho da tela", caption: "Vídeos maiores que a tela são reduzidos uma vez.",
+                    info: "Decodificar vídeo custa pixels × quadros. Quando o vídeo é maior que a tela ou tem mais quadros por segundo que o escolhido, o Ondo toca o original na hora e gera uma vez, em segundo plano, uma cópia no tamanho da tela e no fps escolhido. Quando a cópia fica pronta, troca para ela com um crossfade; das próximas vezes, abre direto a cópia. Um vídeo 4K a 60 fps numa tela comum cai para uma fração do trabalho. Vídeos que já cabem não mudam.") {
+                    Switch(isOn: $model.limitVideoToScreen)
+                }
+            } header: {
+                Text("Vídeos")
+            }
+            Section {
                 Row("Otimizar GIFs grandes", caption: "Usa bem menos memória, mas gasta mais CPU e bateria.",
                     info: "Um GIF guarda cada quadro já decodificado e pode ocupar centenas de MB. Quando passa de 64 MB, o Ondo converte o GIF uma vez em vídeo HEVC, em segundo plano, e toca com o decodificador do Mac. O GIF aparece na hora e troca para o vídeo com um crossfade. GIFs pequenos não mudam.\n\nO custo: o vídeo é decodificado o tempo todo, o que gasta alguns % de CPU e mais bateria, enquanto o GIF tocando como GIF quase não usa CPU. Vale ligar só se faltar memória.") {
                     Switch(isOn: $model.optimizeGIFs)
                 }
             }
             Section("Cache") {
-                Row("Vídeos convertidos",
+                Row("Cópias otimizadas",
                     caption: ByteCountFormatter.string(fromByteCount: model.cacheBytes, countStyle: .file)
                         + " · apagados após 30 dias sem uso") {
                     Button("Limpar") { model.clearCache() }.disabled(model.cacheBytes == 0)

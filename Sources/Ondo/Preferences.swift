@@ -61,6 +61,35 @@ enum FocusPause: String, CaseIterable {
     }
 }
 
+/// Quadros por segundo da cópia otimizada dos vídeos (VideoOptimizer).
+enum VideoFrameRate: String, CaseIterable {
+    case fps24, fps30, original
+
+    var title: String {
+        switch self {
+        case .fps24: return "24"
+        case .fps30: return "30"
+        case .original: return "Original"
+        }
+    }
+
+    var value: Double? {
+        switch self {
+        case .fps24: return 24
+        case .fps30: return 30
+        case .original: return nil
+        }
+    }
+
+    var detail: String {
+        switch self {
+        case .fps24: return "O mínimo de CPU e bateria. Movimento com cara de cinema."
+        case .fps30: return "Menos CPU e bateria. Para wallpaper, quase não se nota diferença."
+        case .original: return "Toca com os quadros do arquivo. Vídeos de 60 fps gastam o dobro."
+        }
+    }
+}
+
 enum Preferences {
     private static let defaults = UserDefaults.standard
     private enum Key {
@@ -77,6 +106,8 @@ enum Preferences {
         static let syncScreens = "syncScreens"
         static let stillAsSystemWallpaper = "stillAsSystemWallpaper"
         static let optimizeLargeGIFs = "optimizeLargeGIFs"
+        static let videoFrameRate = "videoFrameRate"
+        static let limitVideoToScreen = "limitVideoToScreen"
         static let migrated = "migratedFromLoopWall"
     }
 
@@ -133,6 +164,17 @@ enum Preferences {
     static var optimizeLargeGIFs: Bool {
         get { defaults.bool(forKey: Key.optimizeLargeGIFs) }
         set { defaults.set(newValue, forKey: Key.optimizeLargeGIFs) }
+    }
+
+    static var videoFrameRate: VideoFrameRate {
+        get { defaults.string(forKey: Key.videoFrameRate).flatMap(VideoFrameRate.init) ?? .fps30 }
+        set { defaults.set(newValue.rawValue, forKey: Key.videoFrameRate) }
+    }
+
+    /// Vídeo maior que a tela ganha uma cópia no tamanho da tela (VideoOptimizer). Ligado por padrão.
+    static var limitVideoToScreen: Bool {
+        get { defaults.object(forKey: Key.limitVideoToScreen) as? Bool ?? true }
+        set { defaults.set(newValue, forKey: Key.limitVideoToScreen) }
     }
 
     static var userPaused: Bool {
