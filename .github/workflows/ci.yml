@@ -29,6 +29,9 @@ jobs:
         run: brew install ffmpeg webp
       - name: Teste automático
         run: scripts/smoke.sh
+      - name: Diagnóstico do AVPlayerLayer (sem código do Ondo)
+        if: always()
+        run: scripts/avplayer-leak-repro.sh testmedia/test.mp4 || true
       - name: Log do app
         if: failure()
         uses: actions/upload-artifact@v4
