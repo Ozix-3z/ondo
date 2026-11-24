@@ -5,6 +5,9 @@ on:
   pull_request:
   workflow_dispatch:
 
+permissions:
+  contents: write # só para a branch ci/screenshots
+
 concurrency:
   group: ci-${{ github.ref }}
   cancel-in-progress: true
@@ -19,6 +22,25 @@ jobs:
           fetch-depth: 0 # build.sh usa o número de commits como BUILD
       - name: Build
         run: ./build.sh
+      - name: Fotos das Preferências
+        run: scripts/screenshots.sh
+      - uses: actions/upload-artifact@v4
+        with:
+          name: preferencias
+          path: build/screenshots
+      - name: Publica as fotos na branch ci/screenshots
+        if: github.event_name == 'workflow_dispatch' || github.event.pull_request.head.repo.full_name == github.repository
+        env:
+          SRC: ${{ github.head_ref || github.ref_name }}
+        run: |
+          DIR="$RUNNER_TEMP/shots"
+          git fetch origin ci/screenshots && git worktree add "$DIR" FETCH_HEAD || {
+            git worktree add --detach "$DIR" && git -C "$DIR" checkout --orphan tmp && git -C "$DIR" rm -rfq . ; }
+          rm -rf "$DIR/$SRC"; mkdir -p "$DIR/$SRC"; cp build/screenshots/*.png "$DIR/$SRC/"
+          cd "$DIR"
+          git -c user.name=ci -c user.email=ci@users.noreply.github.com add -A
+          git -c user.name=ci -c user.email=ci@users.noreply.github.com commit -qm "fotos de $SRC ($GITHUB_SHA)" || exit 0
+          git push origin HEAD:refs/heads/ci/screenshots
       - name: Ferramentas do teste
         run: brew install ffmpeg webp
       - name: Teste automático

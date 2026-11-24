@@ -64,6 +64,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         Task.detached(priority: .background) { GIFTranscoder.prune() }
         // Fora do applicationDidFinishLaunching, para um eventual alerta não rodar durante o launch.
         DispatchQueue.main.async { [self] in restoreSavedFiles() }
+        // ONDO_SETTINGS_TAB=<aba>: abre as Preferências nessa aba (desenvolvimento e scripts/screenshots.sh).
+        if let raw = ProcessInfo.processInfo.environment["ONDO_SETTINGS_TAB"], let tab = SettingsTab(rawValue: raw) {
+            DispatchQueue.main.async { [self] in showSettings(tab) }
+        }
     }
 
     @objc private func flushSystemWallpaper() { SystemWallpaper.flush() }

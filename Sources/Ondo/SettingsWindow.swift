@@ -2,12 +2,52 @@ import AppKit
 import ServiceManagement
 import SwiftUI
 
-enum SettingsTab: Hashable {
+enum SettingsTab: String, CaseIterable, Hashable {
     case general, display, pauses, performance, about
+
+    var title: String {
+        switch self {
+        case .general: return "Geral"
+        case .display: return "Exibição"
+        case .pauses: return "Pausas"
+        case .performance: return "Desempenho"
+        case .about: return "Sobre"
+        }
+    }
+
+    var subtitle: String {
+        switch self {
+        case .general: return "Login, atualizações e como escolher o wallpaper."
+        case .display: return "Como o arquivo ocupa a tela e os monitores."
+        case .pauses: return "Quando o Ondo para sozinho para não atrapalhar."
+        case .performance: return "Memória, cache e economia de energia."
+        case .about: return "Versão e créditos."
+        }
+    }
+
+    var symbol: String {
+        switch self {
+        case .general: return "gearshape.fill"
+        case .display: return "display"
+        case .pauses: return "pause.fill"
+        case .performance: return "bolt.fill"
+        case .about: return "info"
+        }
+    }
+
+    var tint: Color {
+        switch self {
+        case .general: return .gray
+        case .display: return .blue
+        case .pauses: return .orange
+        case .performance: return .green
+        case .about: return .purple
+        }
+    }
 }
 
-/// Janela de Preferências. Criada só quando abre e liberada ao fechar (AppDelegate.showSettings):
-/// com o painel fechado não fica nada de SwiftUI na memória.
+/// Janela de Preferências no estilo dos Ajustes do Sistema: barra lateral e painel.
+/// Criada só quando abre e liberada ao fechar (AppDelegate.showSettings): fechada, não ocupa memória.
 @MainActor
 final class SettingsWindowController: NSObject, NSWindowDelegate {
     private let window: NSWindow
@@ -19,7 +59,10 @@ final class SettingsWindowController: NSObject, NSWindowDelegate {
         window = SettingsPanel(contentViewController: NSHostingController(rootView: SettingsView(model: model)))
         super.init()
         window.title = "Preferências do Ondo"
-        window.styleMask = [.titled, .closable]
+        window.styleMask = [.titled, .closable, .fullSizeContentView]
+        window.titlebarAppearsTransparent = true // a barra lateral vai até o topo, sob os botões da janela
+        window.titleVisibility = .hidden
+        window.isMovableByWindowBackground = true
         window.isReleasedWhenClosed = false
         window.delegate = self
         window.center()
@@ -125,192 +168,405 @@ final class SettingsModel: ObservableObject {
     }
 }
 
-// MARK: - Views
+// MARK: - Estrutura
 
 struct SettingsView: View {
     @ObservedObject var model: SettingsModel
 
     var body: some View {
-        TabView(selection: $model.tab) {
-            GeneralTab(model: model).tabItem { Label("Geral", systemImage: "gearshape") }.tag(SettingsTab.general)
-            DisplayTab(model: model).tabItem { Label("Exibição", systemImage: "display") }.tag(SettingsTab.display)
-            PausesTab(model: model).tabItem { Label("Pausas", systemImage: "pause.circle") }.tag(SettingsTab.pauses)
-            PerformanceTab(model: model).tabItem { Label("Desempenho", systemImage: "gauge.with.dots.needle.33percent") }
-                .tag(SettingsTab.performance)
-            AboutTab().tabItem { Label("Sobre", systemImage: "info.circle") }.tag(SettingsTab.about)
+        HStack(spacing: 0) {
+            Sidebar(selection: $model.tab)
+                .frame(width: 200)
+                .background(VisualEffect(material: .sidebar).ignoresSafeArea())
+            Divider().ignoresSafeArea()
+            Group {
+                switch model.tab {
+                case .general: GeneralPane(model: model)
+                case .display: DisplayPane(model: model)
+                case .pauses: PausesPane(model: model)
+                case .performance: PerformancePane(model: model)
+                case .about: AboutPane()
+                }
+            }
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+            .background(Color(nsColor: .windowBackgroundColor).ignoresSafeArea())
         }
-        .frame(width: 560, height: 470)
+        .frame(width: 720, height: 520)
+        .ignoresSafeArea()
     }
 }
 
-/// Opção com título e explicação embaixo, em texto secundário.
-private struct Described<Control: View>: View {
-    let detail: String
-    @ViewBuilder let control: Control
+private struct VisualEffect: NSViewRepresentable {
+    let material: NSVisualEffectView.Material
+
+    func makeNSView(context: Context) -> NSVisualEffectView {
+        let view = NSVisualEffectView()
+        view.material = material
+        view.blendingMode = .behindWindow
+        view.state = .followsWindowActiveState
+        return view
+    }
+
+    func updateNSView(_ view: NSVisualEffectView, context: Context) {}
+}
+
+/// Ícone branco num quadrado arredondado colorido, como nos Ajustes do Sistema.
+private struct IconTile: View {
+    let symbol: String
+    let tint: Color
+    var size: CGFloat = 22
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 4) {
+        RoundedRectangle(cornerRadius: size * 0.26, style: .continuous)
+            .fill(tint.gradient)
+            .frame(width: size, height: size)
+            .overlay(Image(systemName: symbol).font(.system(size: size * 0.5, weight: .semibold)).foregroundStyle(.white))
+    }
+}
+
+private struct Sidebar: View {
+    @Binding var selection: SettingsTab
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 2) {
+            HStack(spacing: 8) {
+                Image(nsImage: NSApp.applicationIconImage).resizable().frame(width: 26, height: 26)
+                Text("Ondo").font(.system(size: 15, weight: .semibold, design: .rounded))
+            }
+            .padding(.horizontal, 10)
+            .padding(.bottom, 14)
+            ForEach(SettingsTab.allCases, id: \.self) { tab in
+                SidebarRow(tab: tab, selected: selection == tab) { selection = tab }
+            }
+            Spacer()
+        }
+        .padding(.top, 48) // abaixo dos botões da janela
+        .padding(.horizontal, 10)
+    }
+}
+
+private struct SidebarRow: View {
+    let tab: SettingsTab
+    let selected: Bool
+    let action: () -> Void
+
+    var body: some View {
+        Button(action: action) {
+            HStack(spacing: 9) {
+                IconTile(symbol: tab.symbol, tint: tab.tint)
+                Text(tab.title).foregroundStyle(selected ? Color.white : Color.primary)
+                Spacer()
+            }
+            .padding(.horizontal, 6)
+            .padding(.vertical, 5)
+            .background(RoundedRectangle(cornerRadius: 7, style: .continuous).fill(selected ? Color.accentColor : .clear))
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+    }
+}
+
+/// Cabeçalho de cada painel + conteúdo em grupos.
+private struct Pane<Content: View>: View {
+    let tab: SettingsTab
+    @ViewBuilder let content: Content
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            HStack(spacing: 12) {
+                IconTile(symbol: tab.symbol, tint: tab.tint, size: 36)
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(tab.title).font(.system(size: 20, weight: .semibold))
+                    Text(tab.subtitle).font(.callout).foregroundStyle(.secondary)
+                }
+            }
+            .padding(.horizontal, 30)
+            .padding(.top, 34)
+            .padding(.bottom, 4)
+            Form { content }
+                .formStyle(.grouped)
+                .scrollContentBackground(.hidden)
+        }
+    }
+}
+
+/// Linha de opção: título, legenda curta, ⓘ opcional com a explicação completa e o controle à direita.
+private struct Row<Control: View>: View {
+    let title: String
+    var caption: String?
+    var info: String?
+    @ViewBuilder let control: Control
+
+    init(_ title: String, caption: String? = nil, info: String? = nil, @ViewBuilder control: () -> Control) {
+        self.title = title
+        self.caption = caption
+        self.info = info
+        self.control = control()
+    }
+
+    var body: some View {
+        HStack(alignment: .center, spacing: 10) {
+            VStack(alignment: .leading, spacing: 2) {
+                Text(title)
+                if let caption {
+                    Text(caption).font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+                }
+            }
+            Spacer(minLength: 16)
+            if let info { InfoButton(text: info) }
             control
-            Text(detail).font(.callout).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
         }
         .padding(.vertical, 2)
     }
 }
 
-private struct GeneralTab: View {
+private struct InfoButton: View {
+    let text: String
+    @State private var shown = false
+
+    var body: some View {
+        Button { shown.toggle() } label: {
+            Image(systemName: "info.circle").foregroundStyle(.secondary)
+        }
+        .buttonStyle(.borderless)
+        .help("Mais detalhes")
+        .popover(isPresented: $shown, arrowEdge: .bottom) {
+            Text(text).font(.callout).fixedSize(horizontal: false, vertical: true).frame(width: 300).padding(16)
+        }
+    }
+}
+
+private struct Switch: View {
+    @Binding var isOn: Bool
+
+    var body: some View {
+        Toggle("", isOn: $isOn).labelsHidden().toggleStyle(.switch).controlSize(.small)
+    }
+}
+
+/// Item com ícone para listas informativas (sem controle).
+private struct Fact: View {
+    let symbol: String
+    let text: String
+
+    var body: some View {
+        HStack(alignment: .firstTextBaseline, spacing: 10) {
+            Image(systemName: symbol).foregroundStyle(.secondary).frame(width: 18)
+            Text(text).fixedSize(horizontal: false, vertical: true)
+        }
+    }
+}
+
+// MARK: - Painéis
+
+private struct GeneralPane: View {
     @ObservedObject var model: SettingsModel
 
     var body: some View {
-        Form {
+        Pane(tab: .general) {
             Section {
-                Described(detail: "Abre o Ondo quando você entra no Mac, já tocando o último wallpaper.") {
-                    Toggle("Abrir no login", isOn: Binding(get: { model.openAtLogin }, set: { model.openAtLogin = $0 }))
+                Row("Abrir no login", caption: "Começa a tocar assim que você entra no Mac.") {
+                    Switch(isOn: Binding(get: { model.openAtLogin }, set: { model.openAtLogin = $0 }))
                 }
                 if model.loginStatus == .requiresApproval {
-                    HStack {
-                        Text("O macOS está esperando sua aprovação.").font(.callout)
-                        Spacer()
-                        Button("Abrir Itens de Login…") { model.openLoginItemsSettings() }
+                    Row("Aprovação pendente", caption: "O macOS precisa que você permita o Ondo nos Itens de Login.") {
+                        Button("Abrir Ajustes…") { model.openLoginItemsSettings() }
                     }
                 }
             }
             Section("Atualizações") {
-                Described(detail: "Procura uma versão nova uma vez por dia e avisa antes de instalar.") {
-                    Toggle("Procurar atualizações automaticamente", isOn: $model.autoUpdates)
+                Row("Procurar automaticamente", caption: "Confere uma vez por dia e pergunta antes de instalar.") {
+                    Switch(isOn: $model.autoUpdates)
                 }
-                HStack {
-                    Spacer()
+                Row("Versão \(AboutPane.shortVersion)") {
                     Button("Procurar agora…") { model.checkForUpdates() }
                 }
             }
-            Section("Como escolher o wallpaper") {
-                Text("No menu, use Escolher arquivo… (⌘O) ou Recentes. Também dá para arrastar o arquivo para o ícone na barra de menus ou usar `open -a Ondo arquivo.mp4` no Terminal.")
-                    .font(.callout).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
-                Text("Formatos: GIF, PNG animado, WebP, HEIC animado, MP4, MOV e M4V.")
-                    .font(.callout).foregroundStyle(.secondary)
+            Section("Escolher o wallpaper") {
+                Fact(symbol: "menubar.arrow.up.rectangle", text: "No menu: Escolher arquivo… (⌘O) ou Recentes.")
+                Fact(symbol: "hand.draw", text: "Arraste o arquivo para o ícone na barra de menus.")
+                Fact(symbol: "photo.on.rectangle", text: "GIF, PNG animado, WebP, HEIC animado, MP4, MOV e M4V.")
             }
         }
-        .formStyle(.grouped)
     }
 }
 
-private struct DisplayTab: View {
+private struct DisplayPane: View {
     @ObservedObject var model: SettingsModel
 
     var body: some View {
-        Form {
+        Pane(tab: .display) {
             Section {
-                Picker("Ajuste", selection: $model.fit) {
-                    ForEach(FitMode.allCases, id: \.self) { Text($0.title).tag($0) }
+                HStack(spacing: 12) {
+                    ForEach(FitMode.allCases, id: \.self) { mode in
+                        FitTile(mode: mode, selected: model.fit == mode) { model.fit = mode }
+                    }
                 }
-                .pickerStyle(.segmented)
-                Text(model.fit.detail + " Só muda algo visível quando a proporção do arquivo é diferente da tela.")
-                    .font(.callout).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+                .frame(maxWidth: .infinity)
+                .padding(.vertical, 6)
+            } header: {
+                Text("Ajuste")
+            } footer: {
+                Text(model.fit.detail + " Só faz diferença quando a proporção do arquivo é diferente da tela.")
+                    .font(.caption).foregroundStyle(.secondary)
             }
             Section {
-                Described(detail: "Monitores com o mesmo arquivo mostram o mesmo quadro. Ao voltar de uma pausa, o monitor entra no ponto em que o outro está.") {
-                    Toggle("Sincronizar monitores", isOn: $model.syncScreens)
+                Row("Sincronizar monitores", caption: "Monitores com o mesmo arquivo mostram o mesmo quadro.",
+                    info: "Ao voltar de uma pausa, o monitor entra no ponto em que o outro está, com um fade curto para disfarçar o salto.") {
+                    Switch(isOn: $model.syncScreens)
                 }
-            }
-            Section {
-                Described(detail: "Põe um quadro parado do wallpaper como fundo do sistema. Ele aparece na tela de bloqueio, no login e no Mission Control, e o fundo antigo não aparece antes do Ondo abrir. Ao desligar, ou em Remover wallpaper, o fundo original volta.") {
-                    Toggle("Tela de bloqueio", isOn: $model.lockScreen)
-                }
-                if model.lockScreen {
-                    Text("Limites do macOS: só muda o Space atual de cada monitor, e a barra de menus pode continuar clara ou escura até você abrir o Mission Control.")
-                        .font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+                Row("Usar na tela de bloqueio", caption: "Um quadro parado vira o fundo do sistema.",
+                    info: "O quadro aparece na tela de bloqueio, no login e no Mission Control, e o fundo antigo não pisca antes do Ondo abrir. Ao desligar, ou em Remover wallpaper, o seu fundo original volta.\n\nLimites do macOS: só muda o Space atual de cada monitor, e a barra de menus pode continuar clara ou escura até você abrir o Mission Control.") {
+                    Switch(isOn: $model.lockScreen)
                 }
             }
         }
-        .formStyle(.grouped)
     }
 }
 
-private struct PausesTab: View {
-    @ObservedObject var model: SettingsModel
+/// Miniatura de cada modo de ajuste: uma "arte" quadrada com um sol, numa tela 16:10.
+/// O sol mostra a diferença: em Esticar ele vira elipse.
+private struct FitTile: View {
+    let mode: FitMode
+    let selected: Bool
+    let action: () -> Void
+
+    private let screen = CGSize(width: 84, height: 52)
 
     var body: some View {
-        Form {
-            Section {
-                Picker("Com app em foco", selection: $model.focusPause) {
-                    ForEach(FocusPause.allCases, id: \.self) { Text($0.title).tag($0) }
+        Button(action: action) {
+            VStack(spacing: 6) {
+                ZStack {
+                    Rectangle().fill(Color.black)
+                    art.frame(width: artSize.width, height: artSize.height)
                 }
-                Text(model.focusPause.detail)
-                    .font(.callout).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+                .frame(width: screen.width, height: screen.height)
+                .clipShape(RoundedRectangle(cornerRadius: 6, style: .continuous))
+                .overlay(RoundedRectangle(cornerRadius: 6, style: .continuous)
+                    .strokeBorder(selected ? Color.accentColor : Color.secondary.opacity(0.3), lineWidth: selected ? 2.5 : 1))
+                Text(mode.title).font(.caption).foregroundStyle(selected ? .primary : .secondary)
             }
-            Section {
-                Described(detail: "Pausa os monitores onde um app está tocando vídeo, como uma live, o YouTube ou uma chamada.") {
-                    Toggle("Com vídeo tocando", isOn: $model.pauseOnVideo)
-                }
-                Described(detail: "Pausa todos os monitores enquanto algum app toca som sem vídeo (Spotify, Música, podcast). Alguns jogos e apps de chamada deixam o som sempre aberto e também contam.") {
-                    Toggle("Com música tocando", isOn: $model.pauseOnMusic)
-                }
-                Described(detail: "Pausa enquanto o Mac está na bateria, para economizar carga.") {
-                    Toggle("Na bateria", isOn: $model.pauseOnBattery)
-                }
-            }
-            Section("Sempre pausa") {
-                Text("Tela bloqueada, monitor ou Mac em repouso, protetor de tela, modo Pouca Energia e monitor coberto por janelas. Pausar e voltar desacelera e acelera suavemente.")
-                    .font(.callout).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+    }
+
+    private var artSize: CGSize {
+        switch mode {
+        case .fill: return CGSize(width: screen.width, height: screen.width)
+        case .fit: return CGSize(width: screen.height, height: screen.height)
+        case .stretch: return screen
+        case .center: return CGSize(width: 30, height: 30)
+        }
+    }
+
+    private var art: some View {
+        ZStack {
+            LinearGradient(colors: [Color(red: 1, green: 0.78, blue: 0.3), Color(red: 0.95, green: 0.4, blue: 0.15)],
+                           startPoint: .top, endPoint: .bottom)
+            GeometryReader { g in
+                Ellipse().fill(Color.white.opacity(0.85))
+                    .frame(width: g.size.width * 0.38, height: g.size.height * 0.38)
+                    .position(x: g.size.width / 2, y: g.size.height / 2)
             }
         }
-        .formStyle(.grouped)
     }
 }
 
-private struct PerformanceTab: View {
+private struct PausesPane: View {
     @ObservedObject var model: SettingsModel
 
     var body: some View {
-        Form {
+        Pane(tab: .pauses) {
+            Section("Pausar quando") {
+                Row("Um app está em foco", caption: model.focusPause.detail) {
+                    Picker("", selection: $model.focusPause) {
+                        ForEach(FocusPause.allCases, id: \.self) { Text($0.title).tag($0) }
+                    }
+                    .labelsHidden()
+                    .fixedSize()
+                }
+                Row("Um vídeo está tocando", caption: "Live, YouTube ou chamada, nos monitores onde aparece.") {
+                    Switch(isOn: $model.pauseOnVideo)
+                }
+                Row("Uma música está tocando", caption: "Spotify, Música ou podcast, em todos os monitores.",
+                    info: "Detecta qualquer app com a saída de som aberta e sem vídeo. Alguns jogos e apps de chamada mantêm o som sempre aberto e também contam.") {
+                    Switch(isOn: $model.pauseOnMusic)
+                }
+                Row("O Mac está na bateria", caption: "Economiza carga longe da tomada.") {
+                    Switch(isOn: $model.pauseOnBattery)
+                }
+            }
             Section {
-                Described(detail: "GIFs grandes ocupam centenas de MB, porque cada quadro fica guardado já decodificado. Com esta opção, o Ondo converte o GIF uma vez em vídeo HEVC, em segundo plano, e passa a tocar o vídeo com o decodificador do Mac: a memória cai para algumas dezenas de MB. O GIF aparece na hora e troca para o vídeo com um crossfade quando a conversão termina. GIFs pequenos não mudam.") {
-                    Toggle("Otimizar GIFs grandes", isOn: $model.optimizeGIFs)
+                Grid(alignment: .leading, horizontalSpacing: 24, verticalSpacing: 8) {
+                    GridRow {
+                        Fact(symbol: "lock.fill", text: "Tela bloqueada")
+                        Fact(symbol: "moon.fill", text: "Mac ou monitor em repouso")
+                    }
+                    GridRow {
+                        Fact(symbol: "sparkles.tv", text: "Protetor de tela")
+                        Fact(symbol: "leaf.fill", text: "Modo Pouca Energia")
+                    }
+                    GridRow {
+                        Fact(symbol: "macwindow.on.rectangle", text: "Monitor coberto por janelas")
+                    }
+                }
+                .padding(.vertical, 4)
+            } header: {
+                Text("Sempre pausa")
+            } footer: {
+                Text("Pausar e voltar desacelera e acelera suavemente.").font(.caption).foregroundStyle(.secondary)
+            }
+        }
+    }
+}
+
+private struct PerformancePane: View {
+    @ObservedObject var model: SettingsModel
+
+    var body: some View {
+        Pane(tab: .performance) {
+            Section {
+                Row("Otimizar GIFs grandes", caption: "Converte GIFs pesados em vídeo e usa bem menos memória.",
+                    info: "Um GIF guarda cada quadro já decodificado e pode ocupar centenas de MB. Quando passa de 64 MB, o Ondo converte o GIF uma vez em vídeo HEVC, em segundo plano, e toca com o decodificador do Mac. O GIF aparece na hora e troca para o vídeo com um crossfade. GIFs pequenos não mudam.") {
+                    Switch(isOn: $model.optimizeGIFs)
                 }
             }
             Section("Cache") {
-                HStack {
-                    VStack(alignment: .leading, spacing: 2) {
-                        Text("Vídeos convertidos")
-                        Text(ByteCountFormatter.string(fromByteCount: model.cacheBytes, countStyle: .file))
-                            .font(.callout).foregroundStyle(.secondary)
-                    }
-                    Spacer()
-                    Button("Limpar cache") { model.clearCache() }.disabled(model.cacheBytes == 0)
+                Row("Vídeos convertidos",
+                    caption: ByteCountFormatter.string(fromByteCount: model.cacheBytes, countStyle: .file)
+                        + " · apagados após 30 dias sem uso") {
+                    Button("Limpar") { model.clearCache() }.disabled(model.cacheBytes == 0)
                 }
-                Text("Vídeos sem uso há 30 dias são apagados sozinhos. Limpar não afeta o que está tocando agora.")
-                    .font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
             }
             Section("Economia automática") {
-                Text("O Ondo para de desenhar quando nada aparece (monitor coberto, tela bloqueada, repouso) e só confere janelas e apps tocando mídia enquanto o wallpaper está tocando.")
-                    .font(.callout).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+                Fact(symbol: "eye.slash", text: "Para de desenhar quando nada aparece na tela.")
+                Fact(symbol: "pause.circle", text: "Só confere janelas e apps tocando mídia com o wallpaper tocando.")
+                Fact(symbol: "rectangle.on.rectangle", text: "O mesmo arquivo em vários monitores é carregado uma vez só.")
             }
         }
-        .formStyle(.grouped)
     }
 }
 
-private struct AboutTab: View {
-    private var version: String {
-        let info = Bundle.main.infoDictionary ?? [:]
-        let short = info["CFBundleShortVersionString"] as? String ?? "?"
-        let build = info["CFBundleVersion"] as? String ?? "?"
-        return "Versão \(short) (\(build))"
-    }
+private struct AboutPane: View {
+    static var shortVersion: String { Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "?" }
+    private var build: String { Bundle.main.infoDictionary?["CFBundleVersion"] as? String ?? "?" }
 
     var body: some View {
-        VStack(spacing: 10) {
+        VStack(spacing: 8) {
             Spacer()
-            Image(nsImage: NSApp.applicationIconImage).resizable().frame(width: 112, height: 112)
-            Text("Ondo").font(.system(size: 28, weight: .semibold, design: .rounded))
+            Image(nsImage: NSApp.applicationIconImage).resizable().frame(width: 128, height: 128)
+                .shadow(color: .black.opacity(0.25), radius: 12, y: 6)
+            Text("Ondo").font(.system(size: 32, weight: .semibold, design: .rounded)).padding(.top, 4)
             Text("Wallpaper animado para macOS").foregroundStyle(.secondary)
-            Text(version).font(.callout).foregroundStyle(.secondary)
-            Link("Releases e novidades", destination: URL(string: "https://github.com/Ozix-3z/releases/releases")!)
-                .padding(.top, 4)
+            Text("Versão \(Self.shortVersion) (\(build))").font(.callout).monospacedDigit().foregroundStyle(.tertiary)
+            Link(destination: URL(string: "https://github.com/Ozix-3z/releases/releases")!) {
+                Label("Novidades", systemImage: "sparkles")
+            }
+            .padding(.top, 10)
             Spacer()
-            Text("© 2026 Ozix").font(.caption).foregroundStyle(.tertiary)
+            Text("© 2026 Ozix").font(.caption).foregroundStyle(.tertiary).padding(.bottom, 20)
         }
         .frame(maxWidth: .infinity)
-        .padding()
     }
 }
