@@ -94,10 +94,15 @@ SYSTEM='com\.apple\.linkd\.'
 ROOTS=$(grep -E '^      [0-9]+ \(' "$TMP/leaks")
 OWN=$(echo "$ROOTS" | grep -vE "$SYSTEM" | awk '{ s += $1 } END { print s + 0 }')
 check "0 leaks do Ondo depois de 10 trocas (${OWN}; total ${LEAKS:-?}, o resto é de serviços do sistema)" "[ -n '$LEAKS' ] && [ '$OWN' = 0 ]"
+echo "         raízes FigLayerSynchronizer (player de vídeo): $(echo "$ROOTS" | grep -c FigLayerSynchronizer) em 5 trocas para vídeo"
 if [ "${LEAKS:-x}" != 0 ] && [ -n "$ROOTS" ]; then
     echo "         raízes do relatório do leaks:"
     echo "$ROOTS" | cut -c1-170 | sed 's/^/         /'
 fi
+# test.mp4 tem 6 s: tocando 8 s, tem que dar a volta (loop por fila, sem o AVPlayerLooper).
+use test.mp4; sleep 8
+check "vídeo repete sozinho (deu a volta)" "grep -q 'deu a volta' '$TMP/log'"
+use test.gif
 A=$(cpu_seconds); sleep 20; B=$(cpu_seconds)
 PCT=$(echo "$A $B" | awk '{ printf "%.2f", ($2 - $1) / 20 * 100 }')
 check "CPU < 1% em 20 s com o GIF (${PCT}%)" "awk 'BEGIN { exit !($PCT < 1) }'"

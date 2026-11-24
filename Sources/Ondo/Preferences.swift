@@ -63,10 +63,11 @@ enum FocusPause: String, CaseIterable {
 
 /// Quadros por segundo da cópia otimizada dos vídeos (VideoOptimizer).
 enum VideoFrameRate: String, CaseIterable {
-    case fps24, fps30, original
+    case fps15, fps24, fps30, original
 
     var title: String {
         switch self {
+        case .fps15: return "15"
         case .fps24: return "24"
         case .fps30: return "30"
         case .original: return "Original"
@@ -75,6 +76,7 @@ enum VideoFrameRate: String, CaseIterable {
 
     var value: Double? {
         switch self {
+        case .fps15: return 15
         case .fps24: return 24
         case .fps30: return 30
         case .original: return nil
@@ -83,7 +85,8 @@ enum VideoFrameRate: String, CaseIterable {
 
     var detail: String {
         switch self {
-        case .fps24: return "O mínimo de CPU e bateria. Movimento com cara de cinema."
+        case .fps15: return "O mínimo de CPU e bateria. Bom para animações lentas, como arte ASCII."
+        case .fps24: return "Menos CPU e bateria, com movimento com cara de cinema."
         case .fps30: return "Menos CPU e bateria. Para wallpaper, quase não se nota diferença."
         case .original: return "Toca com os quadros do arquivo. Vídeos de 60 fps gastam o dobro."
         }
