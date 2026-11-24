@@ -3,12 +3,13 @@ import ServiceManagement
 import SwiftUI
 
 enum SettingsTab: String, CaseIterable, Hashable {
-    case general, display, pauses, performance, about
+    case general, display, collection, pauses, performance, about
 
     var title: String {
         switch self {
         case .general: return "Geral"
         case .display: return "Exibição"
+        case .collection: return "Coleção"
         case .pauses: return "Pausas"
         case .performance: return "Desempenho"
         case .about: return "Sobre"
@@ -19,6 +20,7 @@ enum SettingsTab: String, CaseIterable, Hashable {
         switch self {
         case .general: return "Login, atualizações e como escolher o wallpaper."
         case .display: return "Como o arquivo ocupa a tela e os monitores."
+        case .collection: return "Uma pasta de wallpapers que troca sozinha."
         case .pauses: return "Quando o Ondo para sozinho para não atrapalhar."
         case .performance: return "Memória, cache e economia de energia."
         case .about: return "Versão e créditos."
@@ -29,6 +31,7 @@ enum SettingsTab: String, CaseIterable, Hashable {
         switch self {
         case .general: return "gearshape.fill"
         case .display: return "display"
+        case .collection: return "photo.stack"
         case .pauses: return "pause.fill"
         case .performance: return "bolt.fill"
         case .about: return "info"
@@ -39,6 +42,7 @@ enum SettingsTab: String, CaseIterable, Hashable {
         switch self {
         case .general: return .gray
         case .display: return .blue
+        case .collection: return .pink
         case .pauses: return .orange
         case .performance: return .green
         case .about: return .purple
@@ -152,6 +156,61 @@ final class SettingsModel: ObservableObject {
     func reload() {
         loginStatus = SMAppService.mainApp.status
         refreshCacheSize()
+        refreshCollection()
+    }
+
+    // MARK: Coleção
+
+    @Published private(set) var collectionFolder: URL?
+    @Published private(set) var collectionCount = 0
+    @Published private(set) var collectionNow: String?
+    @Published var collectionMode = Preferences.collectionMode {
+        didSet { if collectionMode != oldValue { Preferences.collectionMode = collectionMode; collectionChanged() } }
+    }
+    @Published var collectionInterval = Preferences.collectionInterval {
+        didSet { if collectionInterval != oldValue { Preferences.collectionInterval = collectionInterval; collectionChanged() } }
+    }
+    @Published var collectionShuffle = Preferences.collectionShuffle {
+        didSet { if collectionShuffle != oldValue { Preferences.collectionShuffle = collectionShuffle; collectionChanged() } }
+    }
+
+    func refreshCollection() {
+        let rotator = app.collection
+        collectionFolder = rotator.folderURL
+        collectionCount = rotator.files().count
+        collectionMode = Preferences.collectionMode
+        if let pos = rotator.position {
+            collectionNow = "\(pos.index + 1) de \(pos.count): \(pos.file.lastPathComponent)"
+        } else {
+            collectionNow = nil
+        }
+    }
+
+    private func collectionChanged() {
+        app.collection.reschedule(applyNow: true)
+        refreshCollection()
+    }
+
+    func chooseCollectionFolder() {
+        let panel = NSOpenPanel()
+        panel.canChooseDirectories = true
+        panel.canChooseFiles = false
+        panel.prompt = "Usar esta pasta"
+        panel.message = "Escolha uma pasta com GIFs, vídeos ou imagens animadas."
+        guard panel.runModal() == .OK, let url = panel.url else { return }
+        app.collection.setFolder(url)
+        refreshCollection()
+    }
+
+    func clearCollectionFolder() {
+        app.collection.setFolder(nil)
+        Preferences.collectionMode = .off
+        refreshCollection()
+    }
+
+    func nextInCollection() {
+        app.collection.next()
+        refreshCollection()
     }
 
     var openAtLogin: Bool {
@@ -199,6 +258,7 @@ struct SettingsView: View {
                 switch model.tab {
                 case .general: GeneralPane(model: model)
                 case .display: DisplayPane(model: model)
+                case .collection: CollectionPane(model: model)
                 case .pauses: PausesPane(model: model)
                 case .performance: PerformancePane(model: model)
                 case .about: AboutPane()
@@ -484,6 +544,62 @@ private struct FitTile: View {
                 Ellipse().fill(Color.white.opacity(0.85))
                     .frame(width: g.size.width * 0.38, height: g.size.height * 0.38)
                     .position(x: g.size.width / 2, y: g.size.height / 2)
+            }
+        }
+    }
+}
+
+private struct CollectionPane: View {
+    @ObservedObject var model: SettingsModel
+
+    var body: some View {
+        Pane(tab: .collection) {
+            Section {
+                Row(model.collectionFolder?.lastPathComponent ?? "Nenhuma pasta escolhida",
+                    caption: model.collectionFolder.map { _ in model.collectionCount == 1 ? "1 arquivo" : "\(model.collectionCount) arquivos" }
+                        ?? "GIFs, vídeos e imagens animadas de uma pasta, sem subpastas.") {
+                    if model.collectionFolder != nil {
+                        Button("Tirar") { model.clearCollectionFolder() }
+                    }
+                    Button(model.collectionFolder == nil ? "Escolher pasta…" : "Trocar…") { model.chooseCollectionFolder() }
+                }
+            } header: {
+                Text("Pasta")
+            }
+            if model.collectionFolder != nil {
+                Section {
+                    Row("Trocar", caption: model.collectionMode.detail) {
+                        Picker("", selection: $model.collectionMode) {
+                            ForEach(CollectionMode.allCases, id: \.self) { Text($0.title).tag($0) }
+                        }
+                        .labelsHidden()
+                        .fixedSize()
+                    }
+                    if model.collectionMode == .interval {
+                        Row("A cada") {
+                            Picker("", selection: $model.collectionInterval) {
+                                ForEach(CollectionInterval.allCases, id: \.self) { Text($0.title).tag($0) }
+                            }
+                            .labelsHidden()
+                            .fixedSize()
+                        }
+                    }
+                    if model.collectionMode != .off {
+                        Row("Ordem aleatória", caption: "Embaralha a pasta uma vez por dia.") {
+                            Switch(isOn: $model.collectionShuffle)
+                        }
+                    }
+                }
+                if let now = model.collectionNow {
+                    Section {
+                        Row("Tocando agora", caption: now) {
+                            Button("Próximo") { model.nextInCollection() }
+                        }
+                    } footer: {
+                        Text("Monitores com arquivo próprio ficam fixos. Escolher um arquivo à mão desliga a coleção. Durante pausas (tela bloqueada, repouso…) não troca.")
+                            .font(.caption).foregroundStyle(.secondary)
+                    }
+                }
             }
         }
     }

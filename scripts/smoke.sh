@@ -172,6 +172,20 @@ restart
 for _ in $(seq 40); do [ "$(grep -c 'loaded .*/test60.mp4$' "$TMP/log")" -ge 2 ] && break; sleep 0.25; done
 check "opções desligadas: toca o original" "[ \"\$(grep -c 'loaded .*/test60.mp4\$' '$TMP/log')\" -ge 2 ]"
 
+echo "== coleção (pasta que troca sozinha)"
+kill "$PID" 2>/dev/null; wait "$PID" 2>/dev/null; sleep 1
+mkdir -p "$TMP/colecao"; cp "$M/quadrado.gif" "$TMP/colecao/1-quadrado.gif"; cp "$M/test.mp4" "$TMP/colecao/2-video.mp4"
+BEFORE=$(defaults read "$ID" recentFiles 2>/dev/null | grep -c "length =")
+ONDO_SMOKE=1 ONDO_COLLECTION_FOLDER="$TMP/colecao" ONDO_COLLECTION_SECONDS=4 "$APP/Contents/MacOS/Ondo" >>"$TMP/log" 2>&1 & PID=$!
+for _ in $(seq 40); do grep -q 'coleção -> 1-quadrado.gif' "$TMP/log" && break; sleep 0.25; done
+check "coleção começa pelo primeiro arquivo" "grep -q 'coleção -> 1-quadrado.gif' '$TMP/log'"
+for _ in $(seq 40); do grep -q 'coleção -> 2-video.mp4' "$TMP/log" && break; sleep 0.25; done
+check "troca sozinha para o segundo" "grep -q 'coleção -> 2-video.mp4' '$TMP/log'"
+for _ in $(seq 40); do [ "$(grep -c 'coleção -> 1-quadrado.gif' "$TMP/log")" -ge 2 ] && break; sleep 0.25; done
+check "volta para o primeiro" "[ \"\$(grep -c 'coleção -> 1-quadrado.gif' '$TMP/log')\" -ge 2 ]"
+AFTER=$(defaults read "$ID" recentFiles 2>/dev/null | grep -c "length =")
+check "trocas da coleção não entram nos Recentes ($BEFORE → $AFTER)" "[ '$BEFORE' = '$AFTER' ]"
+
 if [ "${1:-}" = "--login" ]; then
     echo "== abrir no login"
     kill "$PID" 2>/dev/null; sleep 1 # senão a trava de instância única encerra a checagem

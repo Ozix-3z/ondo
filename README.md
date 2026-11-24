@@ -46,6 +46,11 @@ As opções ficam em **Preferências**, cada uma com a explicação ao lado:
   - **Ajuste:** Preencher, Ajustar, Esticar ou Centralizar. Só muda algo visível quando a proporção do arquivo é diferente da tela.
   - **Sincronizar monitores:** monitores com o mesmo arquivo mostram o mesmo quadro. Ao voltar de uma pausa, o monitor entra no ponto em que o outro está.
   - **Tela de bloqueio** (ver abaixo).
+- **Coleção:** escolha uma pasta e o Ondo troca o wallpaper sozinho, com crossfade:
+  - **A cada intervalo** (5 min a 1 dia), seguindo a ordem dos nomes ou em **ordem aleatória** (embaralhada uma vez por dia);
+  - **Ao longo do dia**: divide o dia em partes iguais entre os arquivos, a partir da meia-noite.
+
+  Vale para todos os monitores; monitores com arquivo próprio ficam fixos. As trocas não entram nos Recentes, não acontecem durante pausas (tela bloqueada, repouso…) e escolher um arquivo à mão desliga a coleção. Com a coleção ativa, o menu mostra "Coleção: pasta · 3 de 12" e **Próximo da coleção** (⌘→).
 - **Pausas:**
   - **Com app em foco:** só nos monitores onde o app em foco tem janela, em todos, ou nunca. Janelas minimizadas no Stage Manager não contam.
   - **Com vídeo tocando** (ligado): pausa os monitores onde um app está tocando vídeo, como uma live, o YouTube ou uma chamada. Detecta pela trava que o app usa para a tela não apagar enquanto o vídeo roda.
