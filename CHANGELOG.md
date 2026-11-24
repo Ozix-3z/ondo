@@ -1,5 +1,13 @@
 # Changelog
 
+## [1.4.0](https://github.com/Ozix-3z/ondo/compare/v1.3.0...v1.4.0) (2026-11-24)
+
+
+### Features
+
+* vídeos mais leves, no tamanho da tela e com fps escolhido ([aec8c74](https://github.com/Ozix-3z/ondo/commit/aec8c746dd6271e11742776e070ef0da17e1dae8))
+* vídeos mais leves, no tamanho da tela e com fps escolhido ([df49677](https://github.com/Ozix-3z/ondo/commit/df4967755ffd959b857f6f9e2334d1331d9805fa))
+
 ## [1.3.0](https://github.com/Ozix-3z/ondo/compare/v1.2.0...v1.3.0) (2026-11-24)
 
 
