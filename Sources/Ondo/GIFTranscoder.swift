@@ -10,11 +10,7 @@ import ImageIO
 enum GIFTranscoder {
     static let threshold = 64.0 * 1024 * 1024
 
-    private static let maxAge: TimeInterval = 30 * 24 * 3600
-
-    static let folder = FileManager.default.urls(for: .cachesDirectory, in: .userDomainMask)[0]
-        .appendingPathComponent(Bundle.main.bundleIdentifier ?? "app.ondo.Ondo", isDirectory: true)
-        .appendingPathComponent("transcoded", isDirectory: true)
+    static let folder = MediaCache.folder("transcoded")
 
     /// Nome muda quando o arquivo muda (caminho + data) ou a maior tela muda de tamanho.
     static func cacheURL(for source: URL, maxPixel: CGFloat) -> URL {
@@ -27,10 +23,7 @@ enum GIFTranscoder {
 
     /// Vídeo já convertido, se existir. Marca como usado agora (para a limpeza de 30 dias).
     static func cached(for source: URL, maxPixel: CGFloat) -> URL? {
-        let url = cacheURL(for: source, maxPixel: maxPixel)
-        guard FileManager.default.fileExists(atPath: url.path) else { return nil }
-        try? FileManager.default.setAttributes([.modificationDate: Date()], ofItemAtPath: url.path)
-        return url
+        MediaCache.touch(cacheURL(for: source, maxPixel: maxPixel))
     }
 
     /// Só imagem animada cujos quadros decodificados passariam do limite.
@@ -143,34 +136,5 @@ enum GIFTranscoder {
         ctx.interpolationQuality = .high
         ctx.draw(image, in: CGRect(x: 0, y: 0, width: width, height: height))
         return buffer
-    }
-
-    // MARK: - Cache
-
-    static func cacheSize() -> Int64 {
-        files().reduce(0) { total, url in
-            total + Int64((try? url.resourceValues(forKeys: [.fileSizeKey]).fileSize) ?? 0)
-        }
-    }
-
-    /// Apaga tudo. O que está tocando continua (o arquivo aberto segue válido) e é convertido de novo no próximo uso.
-    static func clearCache() {
-        for url in files() where !url.lastPathComponent.hasSuffix(".partial.mov") { // conversão em andamento fica
-            try? FileManager.default.removeItem(at: url)
-        }
-    }
-
-    /// Na abertura: apaga conversões interrompidas e vídeos sem uso há 30 dias.
-    static func prune() {
-        let limit = Date().addingTimeInterval(-maxAge)
-        for url in files() {
-            let date = (try? url.resourceValues(forKeys: [.contentModificationDateKey]).contentModificationDate) ?? .distantPast
-            if url.lastPathComponent.hasSuffix(".partial.mov") || date < limit { try? FileManager.default.removeItem(at: url) }
-        }
-    }
-
-    private static func files() -> [URL] {
-        (try? FileManager.default.contentsOfDirectory(at: folder, includingPropertiesForKeys: [.fileSizeKey, .contentModificationDateKey]))
-            ?? []
     }
 }

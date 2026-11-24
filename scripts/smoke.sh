@@ -17,6 +17,7 @@ gif() { ffmpeg -loglevel error -y -f lavfi -i "testsrc2=size=$2:rate=$3:duration
 [ -f "$M/test.gif" ] || gif test.gif 1280x720 15 4
 [ -f "$M/quadrado.gif" ] || gif quadrado.gif 720x720 10 3
 [ -f "$M/test.mp4" ] || ffmpeg -loglevel error -y -f lavfi -i "mandelbrot=size=1920x1080:rate=30" -t 6 -c:v h264 -pix_fmt yuv420p "$M/test.mp4"
+[ -f "$M/test60.mp4" ] || ffmpeg -loglevel error -y -f lavfi -i "testsrc2=size=1920x1080:rate=60" -t 4 -c:v h264 -pix_fmt yuv420p "$M/test60.mp4"
 [ -f "$M/test.png" ] || ffmpeg -loglevel error -y -f lavfi -i "testsrc2=size=640x360:rate=10:duration=2" -plays 0 -f apng "$M/test.png"
 if command -v gif2webp >/dev/null; then [ -f "$M/test.webp" ] || gif2webp -quiet "$M/quadrado.gif" -o "$M/test.webp"; fi
 echo "não é uma imagem" > "$M/broken.gif"
@@ -86,11 +87,16 @@ for _ in 1 2 3 4 5; do use test.gif; use test.mp4; done
 use test.gif
 leaks "$PID" > "$TMP/leaks" 2>/dev/null
 LEAKS=$(awk '/leaks for/ { print $3; exit }' "$TMP/leaks")
-check "0 leaks depois de 10 trocas (${LEAKS:-?})" "[ '${LEAKS:-x}' = '0' ]"
-if [ "${LEAKS:-x}" != 0 ]; then
-    echo "         amostra do relatório do leaks:"
-    grep -E '^(Leak|[0-9]+ \(|STACK|ROOT)' "$TMP/leaks" | head -25 | cut -c1-160 | sed 's/^/         /'
-    grep -B2 -A12 'leaks for' "$TMP/leaks" | head -30 | cut -c1-160 | sed 's/^/         | /'
+# Raízes de vazamento de serviços do sistema, fora do código do Ondo. Só entra aqui com evidência no relatório:
+# - com.apple.linkd: conexão XPC do Atalhos (App Intents) presa num ciclo, no Mac virtual do CI ("[no process]").
+SYSTEM='com\.apple\.linkd\.'
+# Raízes do relatório: linhas com 6 espaços e um número (as de baixo, mais recuadas, são o que elas seguram).
+ROOTS=$(grep -E '^      [0-9]+ \(' "$TMP/leaks")
+OWN=$(echo "$ROOTS" | grep -vE "$SYSTEM" | awk '{ s += $1 } END { print s + 0 }')
+check "0 leaks do Ondo depois de 10 trocas (${OWN}; total ${LEAKS:-?}, o resto é de serviços do sistema)" "[ -n '$LEAKS' ] && [ '$OWN' = 0 ]"
+if [ "${LEAKS:-x}" != 0 ] && [ -n "$ROOTS" ]; then
+    echo "         raízes do relatório do leaks:"
+    echo "$ROOTS" | cut -c1-170 | sed 's/^/         /'
 fi
 A=$(cpu_seconds); sleep 20; B=$(cpu_seconds)
 PCT=$(echo "$A $B" | awk '{ printf "%.2f", ($2 - $1) / 20 * 100 }')
@@ -128,6 +134,32 @@ kill "$PID" 2>/dev/null; wait "$PID" 2>/dev/null; sleep 1
 restart
 for _ in $(seq 40); do grep -q 'test.gif (vídeo otimizado)' "$TMP/log" && break; sleep 0.25; done
 check "reaberto direto do vídeo em cache" "grep -q 'test.gif (vídeo otimizado)' '$TMP/log'"
+
+echo "== vídeo otimizado (tamanho da tela e 30 fps, padrão)"
+kill "$PID" 2>/dev/null; wait "$PID" 2>/dev/null; sleep 1
+defaults delete "$ID" optimizeLargeGIFs
+restart
+check "vídeo de 60 fps carregado" "use test60.mp4"
+for _ in $(seq 120); do grep -q 'test60.mp4 otimizado para' "$TMP/log" && break; sleep 0.5; done
+check "cópia otimizada gerada ($(grep -o 'test60.mp4 otimizado para [^ ]* [0-9]* fps' "$TMP/log" | tail -1))" \
+    "grep -q 'test60.mp4 otimizado para .* 30 fps' '$TMP/log'"
+COPY=$(ls -t ~/Library/Caches/$ID/optimized/*.mov 2>/dev/null | head -1)
+PROBE=$([ -n "$COPY" ] && ffprobe -v error -select_streams v:0 -show_entries stream=width,height,avg_frame_rate -of csv=p=0 "$COPY")
+check "cópia em disco: ${PROBE:-nenhuma} (esperado ≤ 30 fps e menor que 1920x1080)" \
+    "echo '$PROBE' | awk -F, '{ split(\$3, f, \"/\"); exit !(\$1 < 1920 && f[1] / f[2] <= 30.5) }'"
+grep -q 'test60.mp4 agora toca a cópia otimizada' "$TMP/log" && sleep 2
+A=$(cpu_seconds); sleep 10; B=$(cpu_seconds)
+echo "  info   CPU com a cópia otimizada: $(echo "$A $B" | awk '{ printf "%.2f", ($2 - $1) / 10 * 100 }')% (Mac virtual: sem decodificador de hardware)"
+kill "$PID" 2>/dev/null; wait "$PID" 2>/dev/null; sleep 1
+restart
+for _ in $(seq 40); do grep -q 'test60.mp4 (vídeo otimizado)' "$TMP/log" && break; sleep 0.25; done
+check "reaberto direto da cópia otimizada" "grep -q 'test60.mp4 (vídeo otimizado)' '$TMP/log'"
+defaults write "$ID" videoFrameRate original
+defaults write "$ID" limitVideoToScreen -bool false
+kill "$PID" 2>/dev/null; wait "$PID" 2>/dev/null; sleep 1
+restart
+for _ in $(seq 40); do [ "$(grep -c 'loaded .*/test60.mp4$' "$TMP/log")" -ge 2 ] && break; sleep 0.25; done
+check "opções desligadas: toca o original" "[ \"\$(grep -c 'loaded .*/test60.mp4\$' '$TMP/log')\" -ge 2 ]"
 
 if [ "${1:-}" = "--login" ]; then
     echo "== abrir no login"
