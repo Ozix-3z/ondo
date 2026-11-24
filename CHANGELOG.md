@@ -1,5 +1,18 @@
 # Changelog
 
+## [1.5.0](https://github.com/Ozix-3z/ondo/compare/v1.4.0...v1.5.0) (2026-11-24)
+
+
+### Features
+
+* opção de 15 fps e loop de vídeo sem o vazamento do AVPlayerLooper ([cd2139d](https://github.com/Ozix-3z/ondo/commit/cd2139d70539e1ac5e7601a0169acbfcc7ae313b))
+* opção de 15 fps para vídeos e fim do vazamento do player ([02fe00d](https://github.com/Ozix-3z/ondo/commit/02fe00d2d4671b3b23cc22ef2e933db2895b9cdb))
+
+
+### Bug Fixes
+
+* loop de vídeo sem AVPlayerLooper, que vazava memória a cada player ([4614a73](https://github.com/Ozix-3z/ondo/commit/4614a733a26f6518f7c1611a5636330ca8901444))
+
 ## [1.4.0](https://github.com/Ozix-3z/ondo/compare/v1.3.0...v1.4.0) (2026-11-24)
 
 
