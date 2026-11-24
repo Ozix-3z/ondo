@@ -52,7 +52,7 @@ As opções ficam em **Preferências**, cada uma com a explicação ao lado:
   - **Com música tocando** (desligado): pausa todos os monitores enquanto algum app toca som sem vídeo (Spotify, Música, podcast). Apps que mantêm a saída de áudio sempre aberta, como alguns jogos e apps de chamada, também contam.
   - **Na bateria.**
 - **Desempenho:**
-  - **Vídeos:** **Quadros por segundo** (24, 30 ou Original; padrão 30) e **Ajustar ao tamanho da tela** (ligado).
+  - **Vídeos:** **Quadros por segundo** (15, 24, 30 ou Original; padrão 30) e **Ajustar ao tamanho da tela** (ligado).
   - **Otimizar GIFs grandes** (desligado).
   - O cache das cópias otimizadas.
 - **Sobre.**

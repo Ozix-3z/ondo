@@ -94,6 +94,7 @@ SYSTEM='com\.apple\.linkd\.'
 ROOTS=$(grep -E '^      [0-9]+ \(' "$TMP/leaks")
 OWN=$(echo "$ROOTS" | grep -vE "$SYSTEM" | awk '{ s += $1 } END { print s + 0 }')
 check "0 leaks do Ondo depois de 10 trocas (${OWN}; total ${LEAKS:-?}, o resto é de serviços do sistema)" "[ -n '$LEAKS' ] && [ '$OWN' = 0 ]"
+echo "         raízes FigLayerSynchronizer (player de vídeo): $(echo "$ROOTS" | grep -c FigLayerSynchronizer) em 5 trocas para vídeo"
 if [ "${LEAKS:-x}" != 0 ] && [ -n "$ROOTS" ]; then
     echo "         raízes do relatório do leaks:"
     echo "$ROOTS" | cut -c1-170 | sed 's/^/         /'

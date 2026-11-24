@@ -126,14 +126,21 @@ private final class LoopingPlayerLayer: AVPlayerLayer {
         self.player = player
     }
 
+    /// Desliga o layer do player antes de desmontar o player: soltar o player com ele ainda ligado ao layer
+    /// deixava um FigLayerSynchronizer (CoreMedia) preso a cada troca de vídeo (visto pelo `leaks` no smoke).
     func stop() {
         pendingSync = false
+        readyObservation?.invalidate()
         readyObservation = nil
         readyCallback = nil
+        let player = self.player as? AVQueuePlayer
         player?.pause()
+        CATransaction.begin()
+        CATransaction.setDisableActions(true)
+        self.player = nil
+        CATransaction.commit()
         looper?.disableLooping()
         looper = nil
-        (player as? AVQueuePlayer)?.removeAllItems()
-        player = nil
+        player?.removeAllItems()
     }
 }
