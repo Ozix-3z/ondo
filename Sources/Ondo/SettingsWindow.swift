@@ -527,8 +527,8 @@ private struct PerformancePane: View {
     var body: some View {
         Pane(tab: .performance) {
             Section {
-                Row("Otimizar GIFs grandes", caption: "Converte GIFs pesados em vídeo e usa bem menos memória.",
-                    info: "Um GIF guarda cada quadro já decodificado e pode ocupar centenas de MB. Quando passa de 64 MB, o Ondo converte o GIF uma vez em vídeo HEVC, em segundo plano, e toca com o decodificador do Mac. O GIF aparece na hora e troca para o vídeo com um crossfade. GIFs pequenos não mudam.") {
+                Row("Otimizar GIFs grandes", caption: "Usa bem menos memória, mas gasta mais CPU e bateria.",
+                    info: "Um GIF guarda cada quadro já decodificado e pode ocupar centenas de MB. Quando passa de 64 MB, o Ondo converte o GIF uma vez em vídeo HEVC, em segundo plano, e toca com o decodificador do Mac. O GIF aparece na hora e troca para o vídeo com um crossfade. GIFs pequenos não mudam.\n\nO custo: o vídeo é decodificado o tempo todo, o que gasta alguns % de CPU e mais bateria, enquanto o GIF tocando como GIF quase não usa CPU. Vale ligar só se faltar memória.") {
                     Switch(isOn: $model.optimizeGIFs)
                 }
             }
