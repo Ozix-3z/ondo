@@ -128,9 +128,10 @@ enum Preferences {
         set { defaults.set(newValue, forKey: Key.stillAsSystemWallpaper) }
     }
 
-    /// GIF grande vira vídeo HEVC em cache (ver GIFTranscoder). Ligado por padrão.
+    /// GIF grande vira vídeo HEVC em cache (ver GIFTranscoder). Desligado por padrão: economiza memória, mas o vídeo
+    /// custa CPU contínua (~7% somando o VTDecoderXPCService, num MacBook Pro), contra ~0,1% do GIF tocando como GIF.
     static var optimizeLargeGIFs: Bool {
-        get { defaults.object(forKey: Key.optimizeLargeGIFs) as? Bool ?? true }
+        get { defaults.bool(forKey: Key.optimizeLargeGIFs) }
         set { defaults.set(newValue, forKey: Key.optimizeLargeGIFs) }
     }
 

@@ -19,6 +19,12 @@ jobs:
           fetch-depth: 0 # build.sh usa o número de commits como BUILD
       - name: Build
         run: ./build.sh
+      - name: Fotos das Preferências
+        run: scripts/screenshots.sh
+      - uses: actions/upload-artifact@v4
+        with:
+          name: preferencias
+          path: build/screenshots
       - name: Ferramentas do teste
         run: brew install ffmpeg webp
       - name: Teste automático

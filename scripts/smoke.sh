@@ -42,6 +42,16 @@ let mine = all.filter { $0[kCGWindowOwnerPID as String] as? Int32 == pid }.map {
 print(mine.filter { $0 == Int(CGWindowLevelForKey(.desktopWindow)) }.count, NSScreen.screens.count, mine.filter { (1..<20).contains($0) }.count)
 SWIFT
 swiftc -o "$TMP/win" "$TMP/win.swift" 2>/dev/null
+# Menor escala entre as telas (1 = não-Retina).
+cat > "$TMP/env.swift" <<'SWIFT'
+import AppKit
+print(Int(NSScreen.screens.map(\.backingScaleFactor).min() ?? 2))
+SWIFT
+swiftc -o "$TMP/env" "$TMP/env.swift" 2>/dev/null
+SCALE=$("$TMP/env")
+# Tela não-Retina: o GIF ganha quadros no tamanho exato da tela (Lanczos), até 256 MB a mais (ver README).
+MEM_LIMIT=$([ "${SCALE:-2}" -lt 2 ] && echo 656 || echo 400)
+echo "   tela @${SCALE:-?}x"
 
 ONDO_SMOKE=1 "$APP/Contents/MacOS/Ondo" >"$TMP/log" 2>&1 &
 PID=$!
@@ -66,7 +76,7 @@ check "GIF carregado" "use test.gif"
 read -r DESK SCREENS _ <<<"$("$TMP/win" "$PID")"
 check "1 janela por monitor no nível do desktop ($DESK/$SCREENS)" "[ '$DESK' = '$SCREENS' ]"
 MB=$(footprint_mb)
-check "memória com o GIF de teste < 400 MB (${MB} MB)" "[ ${MB:-9999} -lt 400 ]"
+check "memória com o GIF de teste < $MEM_LIMIT MB (${MB} MB)" "[ ${MB:-9999} -lt $MEM_LIMIT ]"
 check "PNG animado (APNG) carregado" "use test.png"
 if [ -f "$M/test.webp" ]; then check "WebP animado carregado" "use test.webp"; fi
 check "MP4 carregado" "use test.mp4"
@@ -74,14 +84,17 @@ check "MP4 carregado" "use test.mp4"
 echo "== trocas e recursos"
 for _ in 1 2 3 4 5; do use test.gif; use test.mp4; done
 use test.gif
-LEAKS=$(leaks "$PID" 2>/dev/null | awk '/leaks for/ { print $3; exit }')
+leaks "$PID" > "$TMP/leaks" 2>/dev/null
+LEAKS=$(awk '/leaks for/ { print $3; exit }' "$TMP/leaks")
 check "0 leaks depois de 10 trocas (${LEAKS:-?})" "[ '${LEAKS:-x}' = '0' ]"
+if [ "${LEAKS:-x}" != 0 ]; then
+    echo "         amostra do relatório do leaks:"
+    grep -E '^(Leak|[0-9]+ \(|STACK|ROOT)' "$TMP/leaks" | head -25 | cut -c1-160 | sed 's/^/         /'
+    grep -B2 -A12 'leaks for' "$TMP/leaks" | head -30 | cut -c1-160 | sed 's/^/         | /'
+fi
 A=$(cpu_seconds); sleep 20; B=$(cpu_seconds)
 PCT=$(echo "$A $B" | awk '{ printf "%.2f", ($2 - $1) / 20 * 100 }')
 check "CPU < 1% em 20 s com o GIF (${PCT}%)" "awk 'BEGIN { exit !($PCT < 1) }'"
-# test.gif tem ~220 MB decodificado: passa do limite de 64 MB e vira vídeo em cache (GIFTranscoder).
-check "GIF grande convertido em vídeo" "grep -q 'convertido em vídeo' '$TMP/log'"
-check "GIF grande reaberto direto do vídeo em cache" "grep -q 'test.gif (vídeo otimizado)' '$TMP/log'"
 
 echo "== robustez"
 ONDO_SMOKE=1 "$APP/Contents/MacOS/Ondo" >/dev/null 2>&1 &
@@ -99,6 +112,23 @@ EXPECTED=3; [ -f "$M/test.webp" ] && EXPECTED=4 # gif, png, mp4 (+ webp): sem re
 RECENTS=$(defaults read "$ID" recentFiles 2>/dev/null | grep -c "length =")
 check "recentes: $RECENTS arquivos (esperado $EXPECTED)" "[ '$RECENTS' = '$EXPECTED' ]"
 
+echo "== GIF grande como vídeo (opção Otimizar GIFs grandes, desligada por padrão)"
+check "padrão: GIF não foi convertido" "! grep -q 'convertido em vídeo' '$TMP/log'"
+kill "$PID" 2>/dev/null; wait "$PID" 2>/dev/null; sleep 1
+defaults write "$ID" optimizeLargeGIFs -bool true
+restart() { ONDO_SMOKE=1 "$APP/Contents/MacOS/Ondo" >>"$TMP/log" 2>&1 & PID=$!; sleep 2; }
+restart
+# test.gif tem ~220 MB decodificado: passa do limite de 64 MB e vira vídeo em cache (GIFTranscoder).
+for _ in $(seq 60); do grep -q 'test.gif agora toca como vídeo' "$TMP/log" && break; sleep 0.5; done
+check "GIF grande convertido em vídeo" "grep -q 'convertido em vídeo' '$TMP/log'"
+sleep 2 # crossfade e liberação dos quadros do GIF
+MB=$(footprint_mb)
+check "memória com o GIF já como vídeo < 150 MB (${MB} MB)" "[ ${MB:-9999} -lt 150 ]"
+kill "$PID" 2>/dev/null; wait "$PID" 2>/dev/null; sleep 1
+restart
+for _ in $(seq 40); do grep -q 'test.gif (vídeo otimizado)' "$TMP/log" && break; sleep 0.25; done
+check "reaberto direto do vídeo em cache" "grep -q 'test.gif (vídeo otimizado)' '$TMP/log'"
+
 if [ "${1:-}" = "--login" ]; then
     echo "== abrir no login"
     kill "$PID" 2>/dev/null; sleep 1 # senão a trava de instância única encerra a checagem
@@ -109,4 +139,8 @@ fi
 
 echo
 if [ "$FAILS" -eq 0 ]; then echo "PASSOU"; else echo "$FAILS FALHA(S) — log do app em build/smoke-last.log"; fi
+if [ "$FAILS" -ne 0 ] && [ -n "${GITHUB_ACTIONS:-}" ]; then
+    echo "== log do app"
+    sed 's/^[0-9-]* [0-9:.]* //' "$TMP/log" | grep 'Ondo' | tail -60
+fi
 exit "$FAILS"
