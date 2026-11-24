@@ -11,6 +11,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private let focus = FocusMonitor()
     private var statusMenu: StatusMenu?
     private var settings: SettingsWindowController? // só existe com o painel aberto
+    private(set) lazy var collection = CollectionRotator(app: self)
     let updater = SPUStandardUpdaterController(startingUpdater: true, updaterDelegate: nil, userDriverDelegate: nil)
 
     /// Arquivos carregados. O mesmo arquivo em vários monitores usa o mesmo renderer
@@ -83,9 +84,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     private func url(for screen: String) -> URL? { screenURLs[screen] ?? defaultURL }
 
+    /// Arquivo de todos os monitores (o que a coleção troca).
+    var defaultFile: URL? { defaultURL }
+
     /// Escolhe um arquivo para todos os monitores (`screen == nil`) ou só para um.
-    func open(_ url: URL, screen: String? = nil) {
+    /// `fromCollection`: troca da coleção, que não entra nos Recentes nem desliga a coleção.
+    func open(_ url: URL, screen: String? = nil, fromCollection: Bool = false) {
         let url = url.standardizedFileURL
+        if screen == nil && !fromCollection { collection.stopForManualChoice() }
         let target = screen ?? "*"
         pendingChoice[target] = url
         load(url) { [self] error in
@@ -95,7 +101,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                 refreshScreens()
                 return showError("Não foi possível abrir \"\(url.lastPathComponent)\"", error)
             }
-            Preferences.addRecent(url)
+            if !fromCollection { Preferences.addRecent(url) }
             if let screen {
                 screenURLs[screen] = url
                 Preferences.saveFile(url, screen: screen)
@@ -118,6 +124,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
     /// Desliga o wallpaper animado (sem sair do app) e devolve o fundo original do sistema.
     func removeWallpaper() {
+        collection.stopForManualChoice()
         pendingChoice.removeAll()
         defaultURL = nil
         screenURLs.removeAll()
@@ -144,6 +151,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             for url in [defaultURL].compactMap({ $0 }) + screenURLs.values { Preferences.addRecent(url) }
         }
         refreshScreens()
+        collection.start()
         if !missing.isEmpty {
             showError("Arquivo não encontrado", LoadError.missing(missing.joined(separator: ", ")))
         }
@@ -395,6 +403,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         let globallyPaused = userPaused || !power.reasons.isEmpty || optionalPowerReason != nil
         let enabled = wanted && !globallyPaused && controllers.contains { $0.hasMedia }
         if focus.isEnabled != enabled { focus.isEnabled = enabled }
+        collection.setPaused(globallyPaused)
         updatePlayback()
     }
 

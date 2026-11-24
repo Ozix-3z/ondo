@@ -98,6 +98,9 @@ final class StatusMenu: NSObject, NSMenuDelegate, NSWindowDelegate {
         let header = files.count == 1 ? files[0].lastPathComponent
             : files.isEmpty ? "Nenhum wallpaper" : "\(files.count) arquivos"
         menu.addItem(label(header))
+        if let pos = app.collection.position {
+            menu.addItem(label("Coleção: \(app.collection.folderURL?.lastPathComponent ?? "") · \(pos.index + 1) de \(pos.count)"))
+        }
         for line in app.statusLines { menu.addItem(label(line)) }
         for name in app.loadingNames { menu.addItem(label("Carregando \(name)…")) }
         menu.addItem(.separator())
@@ -107,6 +110,11 @@ final class StatusMenu: NSObject, NSMenuDelegate, NSWindowDelegate {
         openRecents = recents
         menu.addItem(recentsItem(recents, screen: nil, current: files.count == 1 ? files[0] : nil))
         if screens.count > 1 { menu.addItem(monitorsItem(screens, recents: recents)) }
+        if app.collection.isActive {
+            let next = entry("Próximo da coleção", #selector(nextInCollection),
+                             key: String(Character(UnicodeScalar(NSRightArrowFunctionKey)!)))
+            menu.addItem(next)
+        }
         if !files.isEmpty { menu.addItem(entry("Remover wallpaper", #selector(removeWallpaper))) }
         menu.addItem(entry(app.userPaused ? "Continuar" : "Pausar", #selector(togglePause), key: "p"))
         menu.addItem(.separator())
@@ -233,6 +241,8 @@ final class StatusMenu: NSObject, NSMenuDelegate, NSWindowDelegate {
     }
 
     @objc private func removeWallpaper() { app.removeWallpaper() }
+
+    @objc private func nextInCollection() { app.collection.next() }
 
     @objc private func togglePause() { app.userPaused.toggle() }
 

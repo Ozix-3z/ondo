@@ -93,6 +93,42 @@ enum VideoFrameRate: String, CaseIterable {
     }
 }
 
+/// Como a coleção (uma pasta de wallpapers) troca de arquivo.
+enum CollectionMode: String, CaseIterable {
+    case off, interval, dayParts
+
+    var title: String {
+        switch self {
+        case .off: return "Desligada"
+        case .interval: return "A cada intervalo"
+        case .dayParts: return "Ao longo do dia"
+        }
+    }
+
+    var detail: String {
+        switch self {
+        case .off: return "O wallpaper só muda quando você escolhe outro."
+        case .interval: return "Passa para o próximo arquivo da pasta a cada intervalo, com crossfade."
+        case .dayParts: return "Divide o dia em partes iguais entre os arquivos, na ordem, a partir da meia-noite. Com 3 arquivos, cada um fica 8 horas."
+        }
+    }
+}
+
+enum CollectionInterval: Int, CaseIterable {
+    case m5 = 5, m15 = 15, m30 = 30, h1 = 60, h3 = 180, d1 = 1440
+
+    var title: String {
+        switch self {
+        case .m5: return "5 minutos"
+        case .m15: return "15 minutos"
+        case .m30: return "30 minutos"
+        case .h1: return "1 hora"
+        case .h3: return "3 horas"
+        case .d1: return "1 dia"
+        }
+    }
+}
+
 enum Preferences {
     private static let defaults = UserDefaults.standard
     private enum Key {
@@ -112,6 +148,12 @@ enum Preferences {
         static let stillAsSystemWallpaper = "stillAsSystemWallpaper"
         static let optimizeLargeGIFs = "optimizeLargeGIFs"
         static let videoFrameRate = "videoFrameRate"
+        static let collectionBookmark = "collectionBookmark"
+        static let collectionMode = "collectionMode"
+        static let collectionInterval = "collectionInterval"
+        static let collectionShuffle = "collectionShuffle"
+        static let collectionIndex = "collectionIndex"
+        static let collectionLastSwitch = "collectionLastSwitch"
         static let limitVideoToScreen = "limitVideoToScreen"
         static let migrated = "migratedFromLoopWall"
     }
@@ -196,6 +238,39 @@ enum Preferences {
         set { defaults.set(newValue, forKey: Key.limitVideoToScreen) }
     }
 
+    // MARK: - Coleção
+
+    static var collectionFolderBookmark: Data? {
+        get { defaults.data(forKey: Key.collectionBookmark) }
+        set { defaults.set(newValue, forKey: Key.collectionBookmark) }
+    }
+
+    static var collectionMode: CollectionMode {
+        get { defaults.string(forKey: Key.collectionMode).flatMap(CollectionMode.init) ?? .off }
+        set { defaults.set(newValue.rawValue, forKey: Key.collectionMode) }
+    }
+
+    static var collectionInterval: CollectionInterval {
+        get { CollectionInterval(rawValue: defaults.integer(forKey: Key.collectionInterval)) ?? .m30 }
+        set { defaults.set(newValue.rawValue, forKey: Key.collectionInterval) }
+    }
+
+    static var collectionShuffle: Bool {
+        get { defaults.bool(forKey: Key.collectionShuffle) }
+        set { defaults.set(newValue, forKey: Key.collectionShuffle) }
+    }
+
+    /// Posição atual na lista (modo intervalo), para continuar de onde parou depois de reabrir.
+    static var collectionIndex: Int {
+        get { defaults.integer(forKey: Key.collectionIndex) }
+        set { defaults.set(newValue, forKey: Key.collectionIndex) }
+    }
+
+    static var collectionLastSwitch: Date? {
+        get { defaults.object(forKey: Key.collectionLastSwitch) as? Date }
+        set { defaults.set(newValue, forKey: Key.collectionLastSwitch) }
+    }
+
     static var userPaused: Bool {
         get { defaults.bool(forKey: Key.userPaused) }
         set { defaults.set(newValue, forKey: Key.userPaused) }
@@ -212,12 +287,12 @@ enum Preferences {
     static var screensWithOwnFile: [String] { Array(screenBookmarks.keys) }
 
     /// App sem sandbox: o bookmark com escopo funciona, mas se falhar caímos no bookmark comum.
-    private static func bookmark(_ url: URL) -> Data? {
+    static func bookmark(_ url: URL) -> Data? {
         (try? url.bookmarkData(options: .withSecurityScope, includingResourceValuesForKeys: nil, relativeTo: nil))
             ?? (try? url.bookmarkData())
     }
 
-    private static func resolve(_ data: Data, stale: inout Bool) throws -> URL {
+    static func resolve(_ data: Data, stale: inout Bool) throws -> URL {
         try (try? URL(resolvingBookmarkData: data, options: .withSecurityScope, bookmarkDataIsStale: &stale))
             ?? URL(resolvingBookmarkData: data, bookmarkDataIsStale: &stale)
     }
