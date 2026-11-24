@@ -104,6 +104,8 @@ enum Preferences {
         static let pauseOnBattery = "pauseOnBattery"
         static let pauseOnVideo = "pauseOnVideo"
         static let pauseOnMusic = "pauseOnMusic"
+        static let pauseWhenHot = "pauseWhenHot"
+        static let pauseOnLowBattery = "pauseOnLowBattery"
         static let userPaused = "userPaused"
         static let focusPause = "focusPause"
         static let syncScreens = "syncScreens"
@@ -144,6 +146,20 @@ enum Preferences {
         get { defaults.bool(forKey: Key.pauseOnMusic) }
         set { defaults.set(newValue, forKey: Key.pauseOnMusic) }
     }
+
+    /// Pausa quando o Mac esquenta (estado térmico sério). Ligado por padrão.
+    static var pauseWhenHot: Bool {
+        get { defaults.object(forKey: Key.pauseWhenHot) as? Bool ?? true }
+        set { defaults.set(newValue, forKey: Key.pauseWhenHot) }
+    }
+
+    /// Pausa fora da tomada com a bateria abaixo de `lowBatteryLevel`.
+    static var pauseOnLowBattery: Bool {
+        get { defaults.bool(forKey: Key.pauseOnLowBattery) }
+        set { defaults.set(newValue, forKey: Key.pauseOnLowBattery) }
+    }
+
+    static let lowBatteryLevel = 20
 
     static var focusPause: FocusPause {
         get { defaults.string(forKey: Key.focusPause).flatMap(FocusPause.init) ?? .screen }
