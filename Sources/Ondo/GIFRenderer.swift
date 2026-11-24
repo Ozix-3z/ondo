@@ -20,10 +20,7 @@ final class GIFRenderer: Renderer, @unchecked Sendable {
 
     init(url: URL, maxPixelSize: CGFloat) throws {
         guard let source = CGImageSourceCreateWithURL(url as CFURL, [kCGImageSourceShouldCache: false] as CFDictionary),
-              CGImageSourceGetCount(source) > 0,
-              let props = CGImageSourceCopyPropertiesAtIndex(source, 0, nil) as? [CFString: Any],
-              let width = props[kCGImagePropertyPixelWidth] as? Double,
-              let height = props[kCGImagePropertyPixelHeight] as? Double, width > 0, height > 0
+              CGImageSourceGetCount(source) > 0, case let (width, height)? = Self.pixelSize(source)
         else { throw LoadError.invalid }
 
         let count = CGImageSourceGetCount(source)
@@ -62,6 +59,22 @@ final class GIFRenderer: Renderer, @unchecked Sendable {
         self.duration = total
     }
 
+    /// Largura e altura do primeiro quadro, em pixels.
+    static func pixelSize(_ source: CGImageSource) -> (Double, Double)? {
+        guard let props = CGImageSourceCopyPropertiesAtIndex(source, 0, nil) as? [CFString: Any],
+              let width = props[kCGImagePropertyPixelWidth] as? Double,
+              let height = props[kCGImagePropertyPixelHeight] as? Double, width > 0, height > 0 else { return nil }
+        return (width, height)
+    }
+
+    /// Memória que os quadros ocupariam decodificados (sem o teto do orçamento), ou nil se não for animado.
+    static func decodedBytes(url: URL, maxPixelSize: CGFloat) -> Double? {
+        guard let source = CGImageSourceCreateWithURL(url as CFURL, [kCGImageSourceShouldCache: false] as CFDictionary),
+              CGImageSourceGetCount(source) > 1, case let (width, height)? = pixelSize(source) else { return nil }
+        let scale = min(max(width, height), Double(maxPixelSize)) / max(width, height)
+        return Double(CGImageSourceGetCount(source)) * width * height * scale * scale * 4
+    }
+
     /// Copia o frame para uma IOSurface BGRA. O Core Animation usa IOSurface direto (zero-copy);
     /// com CGImage ele mantém uma segunda cópia convertida, dobrando a memória.
     private static func surface(from image: CGImage) -> IOSurface? {
@@ -89,7 +102,7 @@ final class GIFRenderer: Renderer, @unchecked Sendable {
         (kCGImagePropertyHEICSDictionary, kCGImagePropertyHEICSUnclampedDelayTime, kCGImagePropertyHEICSDelayTime),
     ]
 
-    private static func delay(_ source: CGImageSource, _ index: Int) -> Double {
+    static func delay(_ source: CGImageSource, _ index: Int) -> Double {
         let props = CGImageSourceCopyPropertiesAtIndex(source, index, nil) as? [CFString: Any]
         let value = delayKeys.lazy.compactMap { dict, unclamped, clamped -> Double? in
             guard let d = props?[dict] as? [CFString: Any] else { return nil }
