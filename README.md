@@ -51,6 +51,8 @@ As opções ficam em **Preferências**, cada uma com a explicação ao lado:
   - **Com vídeo tocando** (ligado): pausa os monitores onde um app está tocando vídeo, como uma live, o YouTube ou uma chamada. Detecta pela trava que o app usa para a tela não apagar enquanto o vídeo roda.
   - **Com música tocando** (desligado): pausa todos os monitores enquanto algum app toca som sem vídeo (Spotify, Música, podcast). Apps que mantêm a saída de áudio sempre aberta, como alguns jogos e apps de chamada, também contam.
   - **Na bateria.**
+  - **Com bateria baixa** (desligado): fora da tomada, abaixo de 20%.
+  - **Com o Mac quente** (ligado): quando o estado térmico do macOS passa a "sério", ou seja, o Mac já está segurando o desempenho para esfriar.
 - **Desempenho:**
   - **Vídeos:** **Quadros por segundo** (15, 24, 30 ou Original; padrão 30) e **Ajustar ao tamanho da tela** (ligado).
   - **Otimizar GIFs grandes** (desligado).

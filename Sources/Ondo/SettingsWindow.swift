@@ -110,6 +110,12 @@ final class SettingsModel: ObservableObject {
     @Published var pauseOnBattery: Bool {
         didSet { if pauseOnBattery != oldValue { app.setPauseOnBattery(pauseOnBattery) } }
     }
+    @Published var pauseWhenHot: Bool {
+        didSet { if pauseWhenHot != oldValue { app.setPauseWhenHot(pauseWhenHot) } }
+    }
+    @Published var pauseOnLowBattery: Bool {
+        didSet { if pauseOnLowBattery != oldValue { app.setPauseOnLowBattery(pauseOnLowBattery) } }
+    }
     @Published var optimizeGIFs: Bool {
         didSet { if optimizeGIFs != oldValue { app.setOptimizeLargeGIFs(optimizeGIFs) } }
     }
@@ -134,6 +140,8 @@ final class SettingsModel: ObservableObject {
         pauseOnVideo = Preferences.pauseOnVideo
         pauseOnMusic = Preferences.pauseOnMusic
         pauseOnBattery = Preferences.pauseOnBattery
+        pauseWhenHot = Preferences.pauseWhenHot
+        pauseOnLowBattery = Preferences.pauseOnLowBattery
         optimizeGIFs = Preferences.optimizeLargeGIFs
         videoFrameRate = Preferences.videoFrameRate
         limitVideoToScreen = Preferences.limitVideoToScreen
@@ -503,6 +511,13 @@ private struct PausesPane: View {
                 }
                 Row("O Mac está na bateria", caption: "Economiza carga longe da tomada.") {
                     Switch(isOn: $model.pauseOnBattery)
+                }
+                Row("A bateria está baixa", caption: "Fora da tomada, com menos de \(Preferences.lowBatteryLevel)% de carga.") {
+                    Switch(isOn: $model.pauseOnLowBattery)
+                }
+                Row("O Mac está quente", caption: "Deixa o processador esfriar quando o macOS começa a segurar o desempenho.",
+                    info: "Usa o estado térmico do macOS: pausa quando ele passa a \"sério\" (o Mac já está reduzindo o desempenho para esfriar) e volta quando normaliza.") {
+                    Switch(isOn: $model.pauseWhenHot)
                 }
             }
             Section {

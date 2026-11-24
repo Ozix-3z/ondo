@@ -140,6 +140,12 @@ restart
 for _ in $(seq 40); do grep -q 'test.gif (vídeo otimizado)' "$TMP/log" && break; sleep 0.25; done
 check "reaberto direto do vídeo em cache" "grep -q 'test.gif (vídeo otimizado)' '$TMP/log'"
 
+echo "== Mac quente (ONDO_FAKE_THERMAL)"
+kill "$PID" 2>/dev/null; wait "$PID" 2>/dev/null; sleep 1
+ONDO_SMOKE=1 ONDO_FAKE_THERMAL=serious "$APP/Contents/MacOS/Ondo" >>"$TMP/log" 2>&1 & PID=$!
+for _ in $(seq 30); do grep -q 'Pausado — Mac quente' "$TMP/log" && break; sleep 0.5; done
+check "pausa com o Mac quente" "grep -q 'Pausado — Mac quente' '$TMP/log'"
+
 echo "== vídeo otimizado (tamanho da tela e 30 fps, padrão)"
 kill "$PID" 2>/dev/null; wait "$PID" 2>/dev/null; sleep 1
 defaults delete "$ID" optimizeLargeGIFs

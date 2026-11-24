@@ -7,6 +7,10 @@ final class PowerMonitor: NSObject {
     var onChange: (() -> Void)?
     private(set) var reasons: Set<String> = []
     private(set) var onBattery = false
+    /// Carga da bateria em % (nil sem bateria).
+    private(set) var batteryLevel: Int?
+    /// Mac esquentando (estado térmico sério ou crítico): o macOS já está reduzindo o desempenho.
+    private(set) var thermalHot = false
     private var batterySource: CFRunLoopSource?
 
     // nome da notificação -> (motivo, ativa?)
@@ -50,6 +54,26 @@ final class PowerMonitor: NSObject {
         NotificationCenter.default.addObserver(self, selector: #selector(powerStateChanged),
                                                name: .NSProcessInfoPowerStateDidChange, object: nil)
         refreshLowPower()
+        NotificationCenter.default.addObserver(self, selector: #selector(thermalStateChanged),
+                                               name: ProcessInfo.thermalStateDidChangeNotification, object: nil)
+        refreshThermal()
+    }
+
+    /// Também chega fora da main thread.
+    @objc nonisolated private func thermalStateChanged() {
+        Task { @MainActor in self.refreshThermal() }
+    }
+
+    private func refreshThermal() {
+        var state = ProcessInfo.processInfo.thermalState
+        // ONDO_FAKE_THERMAL=serious: só no teste automático (scripts/smoke.sh), que não consegue esquentar o Mac.
+        if ProcessInfo.processInfo.environment["ONDO_SMOKE"] != nil,
+           ProcessInfo.processInfo.environment["ONDO_FAKE_THERMAL"] == "serious" { state = .serious }
+        let hot = state == .serious || state == .critical
+        guard hot != thermalHot else { return }
+        thermalHot = hot
+        NSLog("Ondo: thermal %@", hot ? "hot" : "ok")
+        onChange?()
     }
 
     /// Essa notificação chega fora da main thread.
@@ -82,8 +106,24 @@ final class PowerMonitor: NSObject {
         let snapshot = IOPSCopyPowerSourcesInfo().takeRetainedValue()
         let type = IOPSGetProvidingPowerSourceType(snapshot)?.takeUnretainedValue() as String?
         let battery = type == kIOPMBatteryPowerKey
-        guard battery != onBattery else { return }
+        let level = Self.batteryPercent(snapshot)
+        guard battery != onBattery || level != batteryLevel else { return }
         onBattery = battery
+        batteryLevel = level
         onChange?()
+    }
+
+    /// Carga somada das baterias internas, em %.
+    private static func batteryPercent(_ snapshot: CFTypeRef) -> Int? {
+        let sources = IOPSCopyPowerSourcesList(snapshot)?.takeRetainedValue() as? [CFTypeRef] ?? []
+        var current = 0, max = 0
+        for source in sources {
+            guard let d = IOPSGetPowerSourceDescription(snapshot, source)?.takeUnretainedValue() as? [String: Any],
+                  d[kIOPSTypeKey] as? String == kIOPSInternalBatteryType,
+                  let c = d[kIOPSCurrentCapacityKey] as? Int, let m = d[kIOPSMaxCapacityKey] as? Int, m > 0 else { continue }
+            current += c
+            max += m
+        }
+        return max > 0 ? current * 100 / max : nil
     }
 }

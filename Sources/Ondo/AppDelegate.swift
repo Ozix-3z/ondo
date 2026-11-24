@@ -377,12 +377,22 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         updateWatching()
     }
 
+    func setPauseWhenHot(_ on: Bool) {
+        Preferences.pauseWhenHot = on
+        updateWatching()
+    }
+
+    func setPauseOnLowBattery(_ on: Bool) {
+        Preferences.pauseOnLowBattery = on
+        updateWatching()
+    }
+
     /// Só confere janelas e travas (a cada 2 s) se alguma pausa automática estiver ligada e houver o que pausar:
     /// sem wallpaper, ou com tudo parado por um motivo global (você, tela bloqueada, repouso, bateria), não consulta.
     /// Pausa por foco, vídeo ou música continua consultando, para saber quando voltar.
     private func updateWatching() {
         let wanted = Preferences.focusPause != .off || Preferences.pauseOnVideo || Preferences.pauseOnMusic
-        let globallyPaused = userPaused || !power.reasons.isEmpty || (Preferences.pauseOnBattery && power.onBattery)
+        let globallyPaused = userPaused || !power.reasons.isEmpty || optionalPowerReason != nil
         let enabled = wanted && !globallyPaused && controllers.contains { $0.hasMedia }
         if focus.isEnabled != enabled { focus.isEnabled = enabled }
         updatePlayback()
@@ -435,10 +445,18 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private var lastLog = ""
 
     /// Cada monitor pausa sozinho: motivos globais, janela coberta, ou app em foco nele (ou em qualquer um, no modo "todos").
+    /// Motivos de energia que dependem de opção nas Preferências (bateria, Mac quente, bateria baixa).
+    private var optionalPowerReason: String? {
+        if Preferences.pauseWhenHot && power.thermalHot { return "Mac quente" }
+        if Preferences.pauseOnBattery && power.onBattery { return "na bateria" }
+        if Preferences.pauseOnLowBattery, power.onBattery, let level = power.batteryLevel,
+           level < Preferences.lowBatteryLevel { return "bateria baixa" }
+        return nil
+    }
+
     func updatePlayback() {
-        let battery = Preferences.pauseOnBattery && power.onBattery
         let globalReason: String? = userPaused ? "pausado por você"
-            : power.reasons.sorted().first.map(PowerMonitor.title) ?? (battery ? "na bateria" : nil)
+            : power.reasons.sorted().first.map(PowerMonitor.title) ?? optionalPowerReason
         let focused = focus.focusedScreenFrames
         let video = Preferences.pauseOnVideo ? focus.videoScreenFrames : []
         let music = Preferences.pauseOnMusic && focus.musicPlaying
