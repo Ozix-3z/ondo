@@ -28,27 +28,38 @@ Abra o `Ondo.app`: aparece um ícone na barra de menus. Para escolher o wallpape
 - Arraste o arquivo para o ícone na barra de menus ou para o ícone do app.
 - Pelo terminal: `open -a Ondo arquivo.mp4`.
 
-No menu:
+No menu fica o uso do dia a dia:
 
 - **Topo:** o arquivo atual e o estado. Por exemplo, "▶ Tocando" ou "⏸ LG: app em foco".
-- **Monitores** (com mais de uma tela): um arquivo diferente por monitor, ou "Usar o mesmo dos outros".
 - **Recentes:** os últimos 8 arquivos, com miniatura. Um clique aplica (também dentro de cada monitor). Arquivos apagados somem da lista sozinhos.
+- **Monitores** (com mais de uma tela): um arquivo diferente por monitor, ou "Usar o mesmo dos outros".
 - **Remover wallpaper:** desliga sem sair do app e devolve o seu fundo original.
 - **Pausar / Continuar** (⌘P).
-- **Ajuste:** Preencher, Ajustar, Esticar ou Centralizar. Só muda algo visível quando a proporção do arquivo é diferente da tela.
-- **Sincronizar monitores:** monitores com o mesmo arquivo mostram o mesmo quadro. Ao voltar de uma pausa, o monitor entra no ponto em que o outro está.
-- **Pausar automaticamente** (submenu):
+- **Preferências…** (⌘,), **Procurar atualizações…**, **Sobre o Ondo** e **Sair**.
+
+O ícone na barra mostra uma onda tocando, ‖ com tudo pausado e uma onda tracejada enquanto um arquivo carrega.
+
+As opções ficam em **Preferências**, cada uma com a explicação ao lado:
+
+- **Geral:** Abrir no login e atualizações automáticas.
+- **Exibição:**
+  - **Ajuste:** Preencher, Ajustar, Esticar ou Centralizar. Só muda algo visível quando a proporção do arquivo é diferente da tela.
+  - **Sincronizar monitores:** monitores com o mesmo arquivo mostram o mesmo quadro. Ao voltar de uma pausa, o monitor entra no ponto em que o outro está.
+  - **Tela de bloqueio** (ver abaixo).
+- **Pausas:**
   - **Com app em foco:** só nos monitores onde o app em foco tem janela, em todos, ou nunca. Janelas minimizadas no Stage Manager não contam.
   - **Com vídeo tocando** (ligado): pausa os monitores onde um app está tocando vídeo, como uma live, o YouTube ou uma chamada. Detecta pela trava que o app usa para a tela não apagar enquanto o vídeo roda.
   - **Com música tocando** (desligado): pausa todos os monitores enquanto algum app toca som sem vídeo (Spotify, Música, podcast). Apps que mantêm a saída de áudio sempre aberta, como alguns jogos e apps de chamada, também contam.
   - **Na bateria.**
-- **Abrir no login**, **Sobre** e **Sair**.
+- **Desempenho:** **Otimizar GIFs grandes** (ligado) e o cache de vídeos convertidos.
+- **Sobre.**
 
 Detalhes:
 
 - **Pausa automática:** acontece com a tela bloqueada, o monitor ou o Mac em repouso, o protetor de tela, o modo Pouca Energia, ou quando janelas cobrem o monitor. Pausar e voltar desacelera e acelera suavemente, e a troca de arquivo usa crossfade.
+- **GIFs grandes:** quando os quadros decodificados passariam de 64 MB, o Ondo toca o GIF na hora e, em segundo plano, converte uma vez em vídeo HEVC (H.264 em Mac sem encoder HEVC). Quando termina, troca para o vídeo com crossfade, e a memória cai de centenas para algumas dezenas de MB. Os vídeos ficam em `~/Library/Caches/app.ondo.Ondo/transcoded` e são apagados depois de 30 dias sem uso. A transparência vira fundo preto, como já acontecia no GIF.
 - **Telas não-Retina:** os GIFs são redimensionados com Lanczos para o tamanho exato da tela, o que deixa a imagem mais nítida. Isso custa memória extra (até 256 MB por monitor).
-- **Tela de bloqueio** (opção do menu, desligada por padrão): põe um quadro parado do arquivo como fundo do sistema. Ele aparece na tela de bloqueio, no Mission Control e no login: o fundo antigo não aparece antes do Ondo abrir, porque o Ondo começa tocando desse mesmo quadro. Ao desligar, ou em **Remover wallpaper**, o fundo original volta. Limites do macOS:
+- **Tela de bloqueio** (Preferências › Exibição, desligada por padrão): põe um quadro parado do arquivo como fundo do sistema. Ele aparece na tela de bloqueio, no Mission Control e no login: o fundo antigo não aparece antes do Ondo abrir, porque o Ondo começa tocando desse mesmo quadro. Ao desligar, ou em **Remover wallpaper**, o fundo original volta. Limites do macOS:
   - a barra de menus escolhe o modo claro ou escuro pelo topo do fundo do sistema e só recalcula no Mission Control. Ao trocar de um arquivo claro para um escuro, a barra pode ficar clara até você abrir o Mission Control. O quadro é gravado sem alteração, para a tela de bloqueio mostrar o arquivo como ele é;
   - só muda o Space atual de cada monitor;
   - fundos aéreos e dinâmicos podem voltar como imagem estática.
@@ -77,10 +88,10 @@ swift scripts/make-icon.swift
 
 ## Remover
 
-1. No menu, clique em **Remover wallpaper**, para devolver o fundo original. Depois desmarque **Abrir no login** e clique em **Sair**.
+1. No menu, clique em **Remover wallpaper**, para devolver o fundo original. Depois desmarque **Abrir no login** (Preferências › Geral) e clique em **Sair**.
 2. Apague o app, as preferências e os quadros gerados:
 
 ```bash
-rm -rf /Applications/Ondo.app ~/Library/Application\ Support/Ondo
+rm -rf /Applications/Ondo.app ~/Library/Application\ Support/Ondo ~/Library/Caches/app.ondo.Ondo
 defaults delete app.ondo.Ondo
 ```

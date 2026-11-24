@@ -1,49 +1,63 @@
-// Gera Resources/AppIcon.icns: onda feita de caracteres ASCII em âmbar sobre preto (desenho próprio).
+// Gera Resources/AppIcon.icns: moldura de tela com uma onda em degradê âmbar→laranja sobre fundo escuro.
+// É o mesmo desenho do glifo da barra de menus (StatusMenu.glyph), em versão colorida e com brilho.
 // Uso: swift scripts/make-icon.swift   (precisa de sips e iconutil, que vêm com o macOS)
 import AppKit
-import CoreText
 
 let size = 1024
 let space = CGColorSpace(name: CGColorSpace.sRGB)!
 let ctx = CGContext(data: nil, width: size, height: size, bitsPerComponent: 8, bytesPerRow: 0,
                     space: space, bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue)!
+func color(_ r: CGFloat, _ g: CGFloat, _ b: CGFloat, _ a: CGFloat = 1) -> CGColor { CGColor(srgbRed: r, green: g, blue: b, alpha: a) }
+func gradient(_ a: CGColor, _ b: CGColor) -> CGGradient {
+    CGGradient(colorsSpace: space, colors: [a, b] as CFArray, locations: [0, 1])!
+}
 
-// Fundo: quadrado arredondado na grade de ícones do macOS (824 px com margem de 100), preto com vinheta.
+// Fundo: quadrado arredondado na grade de ícones do macOS (824 px com margem de 100), escuro de cima para baixo.
 let card = CGRect(x: 100, y: 100, width: 824, height: 824)
 ctx.addPath(CGPath(roundedRect: card, cornerWidth: 185, cornerHeight: 185, transform: nil))
 ctx.clip()
-let vignette = CGGradient(colorsSpace: space, colors: [CGColor(srgbRed: 0.10, green: 0.09, blue: 0.08, alpha: 1),
-                                                       CGColor(srgbRed: 0.02, green: 0.02, blue: 0.02, alpha: 1)] as CFArray,
-                          locations: [0, 1])!
-ctx.drawRadialGradient(vignette, startCenter: CGPoint(x: 512, y: 512), startRadius: 0,
-                       endCenter: CGPoint(x: 512, y: 512), endRadius: 600, options: [])
+ctx.drawLinearGradient(gradient(color(0.035, 0.03, 0.035), color(0.13, 0.12, 0.14)),
+                       start: CGPoint(x: 0, y: 100), end: CGPoint(x: 0, y: 924), options: [])
+// Brilho âmbar suave atrás da onda.
+ctx.drawRadialGradient(gradient(color(1, 0.55, 0.12, 0.18), color(1, 0.55, 0.12, 0)),
+                       startCenter: CGPoint(x: 512, y: 512), startRadius: 0,
+                       endCenter: CGPoint(x: 512, y: 512), endRadius: 380, options: [])
 
-// Onda: cada célula vira um caractere da rampa, conforme a distância até a curva.
-let ramp = Array(" .:-=+*#%@")
-let n = 15
-let cell = card.width / CGFloat(n)
-let font = CTFontCreateWithName("Menlo-Bold" as CFString, cell * 0.92, nil)
-ctx.setShadow(offset: .zero, blur: 22, color: CGColor(srgbRed: 1, green: 0.62, blue: 0.1, alpha: 0.55)) // brilho
-for row in 0..<n {
-    for col in 0..<n {
-        let x = (Double(col) + 0.5) / Double(n), y = (Double(row) + 0.5) / Double(n)
-        let curve = 0.58 + 0.15 * sin(2 * .pi * x + 0.3)        // onda principal: crista, vale, crista
-        let echo = 0.30 + 0.08 * sin(2 * .pi * x + 1.5)          // onda mais fraca embaixo, como água
-        let band = exp(-pow((y - curve) / 0.085, 2)) + 0.45 * exp(-pow((y - echo) / 0.06, 2))
-        let grain = 0.06 * sin(x * 23 + y * 17) // textura leve fora das faixas
-        let v = min(0.999, max(0, band + grain))
-        let index = Int(v * Double(ramp.count))
-        guard index > 0 else { continue }
-        let alpha = 0.35 + 0.65 * Double(index) / Double(ramp.count - 1)
-        let color = CGColor(srgbRed: 1, green: 0.69, blue: 0.13, alpha: alpha)
-        let line = CTLineCreateWithAttributedString(NSAttributedString(string: String(ramp[index]),
-                                                                       attributes: [.font: font, .foregroundColor: color]))
-        let width = CTLineGetTypographicBounds(line, nil, nil, nil)
-        ctx.textPosition = CGPoint(x: card.minX + CGFloat(col) * cell + (cell - width) / 2,
-                                   y: card.minY + CGFloat(row) * cell + cell * 0.22)
-        CTLineDraw(line, ctx)
-    }
+let paint = gradient(color(1, 0.80, 0.28), color(1, 0.45, 0.10)) // da esquerda para a direita
+
+/// Traça `path` com o degradê, opacidade `alpha` e, se `glow` > 0, um brilho laranja em volta.
+func stroke(_ path: CGPath, width: CGFloat, alpha: CGFloat, glow: CGFloat) {
+    ctx.saveGState()
+    ctx.setAlpha(alpha)
+    if glow > 0 { ctx.setShadow(offset: .zero, blur: glow, color: color(1, 0.6, 0.15, 0.55)) }
+    ctx.beginTransparencyLayer(auxiliaryInfo: nil)
+    ctx.addPath(path)
+    ctx.setLineWidth(width)
+    ctx.setLineCap(.round)
+    ctx.setLineJoin(.round)
+    ctx.replacePathWithStrokedPath()
+    ctx.clip()
+    ctx.drawLinearGradient(paint, start: CGPoint(x: 260, y: 0), end: CGPoint(x: 764, y: 0), options: [])
+    ctx.endTransparencyLayer()
+    ctx.restoreGState()
 }
+
+/// Uma onda inteira (crista e vale), centrada em (cx, cy).
+func wave(cx: CGFloat, cy: CGFloat, width: CGFloat, amplitude: CGFloat, phase: CGFloat = 0) -> CGPath {
+    let path = CGMutablePath()
+    for i in 0...200 {
+        let t = CGFloat(i) / 200
+        let p = CGPoint(x: cx - width / 2 + width * t, y: cy + amplitude * sin(2 * .pi * t + phase))
+        i == 0 ? path.move(to: p) : path.addLine(to: p)
+    }
+    return path
+}
+
+// Moldura da tela (15 x 11 no glifo; aqui 600 x 460), o eco da onda embaixo e a onda principal.
+stroke(CGPath(roundedRect: CGRect(x: 212, y: 282, width: 600, height: 460), cornerWidth: 78, cornerHeight: 78, transform: nil),
+       width: 30, alpha: 0.92, glow: 36)
+stroke(wave(cx: 512, cy: 392, width: 420, amplitude: 34, phase: 0.6), width: 22, alpha: 0.38, glow: 0)
+stroke(wave(cx: 512, cy: 530, width: 440, amplitude: 92), width: 50, alpha: 1, glow: 60)
 
 // 1024 px -> iconset (16…512 @1x/@2x) -> .icns
 let root = URL(fileURLWithPath: CommandLine.arguments[0]).deletingLastPathComponent().deletingLastPathComponent()
