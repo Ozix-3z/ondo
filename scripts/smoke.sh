@@ -45,7 +45,7 @@ swiftc -o "$TMP/win" "$TMP/win.swift" 2>/dev/null
 
 ONDO_SMOKE=1 "$APP/Contents/MacOS/Ondo" >"$TMP/log" 2>&1 &
 PID=$!
-trap 'kill $PID 2>/dev/null; cp "$TMP/log" build/smoke-last.log 2>/dev/null; defaults delete $ID >/dev/null 2>&1; rm -f ~/Library/Preferences/$ID.plist; rm -rf "$TMP"' EXIT
+trap 'kill $PID 2>/dev/null; cp "$TMP/log" build/smoke-last.log 2>/dev/null; defaults delete $ID >/dev/null 2>&1; rm -f ~/Library/Preferences/$ID.plist; rm -rf "$TMP" ~/Library/Caches/$ID' EXIT
 sleep 2
 # Abre o arquivo no app e espera (até 10 s) o log dizer que carregou; falha se não carregar.
 use() {
@@ -79,6 +79,9 @@ check "0 leaks depois de 10 trocas (${LEAKS:-?})" "[ '${LEAKS:-x}' = '0' ]"
 A=$(cpu_seconds); sleep 20; B=$(cpu_seconds)
 PCT=$(echo "$A $B" | awk '{ printf "%.2f", ($2 - $1) / 20 * 100 }')
 check "CPU < 1% em 20 s com o GIF (${PCT}%)" "awk 'BEGIN { exit !($PCT < 1) }'"
+# test.gif tem ~220 MB decodificado: passa do limite de 64 MB e vira vídeo em cache (GIFTranscoder).
+check "GIF grande convertido em vídeo" "grep -q 'convertido em vídeo' '$TMP/log'"
+check "GIF grande reaberto direto do vídeo em cache" "grep -q 'test.gif (vídeo otimizado)' '$TMP/log'"
 
 echo "== robustez"
 ONDO_SMOKE=1 "$APP/Contents/MacOS/Ondo" >/dev/null 2>&1 &

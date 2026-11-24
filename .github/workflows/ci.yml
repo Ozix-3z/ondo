@@ -1,0 +1,32 @@
+name: CI
+
+# Em cada PR: compila (Apple Silicon + Intel) e roda o teste automático num Mac do GitHub.
+on:
+  pull_request:
+  workflow_dispatch:
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build-and-smoke:
+    runs-on: macos-26
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0 # build.sh usa o número de commits como BUILD
+      - name: Build
+        run: ./build.sh
+      - name: Ferramentas do teste
+        run: brew install ffmpeg webp
+      - name: Teste automático
+        run: scripts/smoke.sh
+      - name: Log do app
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: smoke-log
+          path: build/smoke-last.log
+          if-no-files-found: ignore
