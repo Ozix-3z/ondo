@@ -1,5 +1,22 @@
 # Changelog
 
+## [1.6.1](https://github.com/Ozix-3z/ondo/compare/v1.6.0...v1.6.1) (2026-12-22)
+
+
+### Bug Fixes
+
+* **ci:** teste da regra de foco em main.swift ([e90e391](https://github.com/Ozix-3z/ondo/commit/e90e3917879e43cfbfa61387d44e9e19001edffd))
+* tela de bloqueio sem cair no fundo padrão e "app em foco" só com o app na frente ([f10a2be](https://github.com/Ozix-3z/ondo/commit/f10a2be4a6be4ac06e5842451591a3c62fa387e3))
+* tela de bloqueio sem cair no fundo padrão e "app em foco" só com o app na frente ([0ade14c](https://github.com/Ozix-3z/ondo/commit/0ade14cf37e1962f0df603c6ba79b9693cea5e28))
+
+
+### Performance Improvements
+
+* GIF guarda quadros repetidos uma vez só ([263e117](https://github.com/Ozix-3z/ondo/commit/263e117d706519666821376410a42b6669cebbc4))
+* limpeza de performance (GIF sem quadros repetidos, vídeo compartilhado entre monitores, sem conversão de GIF) ([b175a7b](https://github.com/Ozix-3z/ondo/commit/b175a7be1c493ddcb0b767a6372a53e8f9ba9492))
+* mesmo vídeo em vários monitores decodificado uma vez só ([38db8dc](https://github.com/Ozix-3z/ondo/commit/38db8dcb211874c6055593ded812349494b9412c))
+* polling de pausas consulta só o que está ligado; CI sem o diagnóstico antigo ([dbef7c7](https://github.com/Ozix-3z/ondo/commit/dbef7c7a16e43fc96d91ff8dbf4691fc91d04fd4))
+
 ## [1.6.0](https://github.com/Ozix-3z/ondo/compare/v1.5.0...v1.6.0) (2026-11-24)
 
 
