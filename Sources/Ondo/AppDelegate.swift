@@ -49,12 +49,17 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         statusMenu = StatusMenu(app: self)
         power.onChange = { [weak self] in
             guard let self else { return }
-            // Bloqueando/dormindo: a tela de bloqueio já tem que mostrar o arquivo atual.
+            // Bloqueando/dormindo: a tela de bloqueio já tem que mostrar o arquivo atual, no Space atual.
+            // Acordou/desbloqueou: confere de novo (o macOS pode ter trocado o fundo do Space).
             if !self.power.reasons.isEmpty { SystemWallpaper.flush() }
+            SystemWallpaper.ensureCurrent()
             self.updateWatching()
         }
         NSWorkspace.shared.notificationCenter.addObserver(self, selector: #selector(flushSystemWallpaper),
                                                           name: NSWorkspace.willPowerOffNotification, object: nil)
+        // O fundo do sistema é por Space: ao entrar num Space, garante o quadro do Ondo nele (tela de bloqueio).
+        NSWorkspace.shared.notificationCenter.addObserver(self, selector: #selector(spaceChanged),
+                                                          name: NSWorkspace.activeSpaceDidChangeNotification, object: nil)
         power.start()
         usage.start()
         focus.onChange = { [weak self] in self?.updatePlayback() }
@@ -66,6 +71,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         // Opção desligada (inclusive vindo da 1.1, que trocava sempre): devolve o fundo original.
         if !Preferences.stillAsSystemWallpaper { SystemWallpaper.restoreAll() }
         Task.detached(priority: .background) { MediaCache.prune() }
+        DispatchQueue.main.asyncAfter(deadline: .now() + 10) { SystemWallpaper.pruneStills() }
         // Fora do applicationDidFinishLaunching, para um eventual alerta não rodar durante o launch.
         DispatchQueue.main.async { [self] in restoreSavedFiles() }
         // ONDO_SETTINGS_TAB=<aba>: abre as Preferências nessa aba (desenvolvimento e scripts/screenshots.sh).
@@ -79,6 +85,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     }
 
     @objc private func flushSystemWallpaper() { SystemWallpaper.flush() }
+
+    @objc private func spaceChanged() { SystemWallpaper.ensureCurrent() }
 
     func applicationWillTerminate(_ notification: Notification) { SystemWallpaper.flush() }
 
@@ -493,6 +501,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         return nil
     }
 
+    /// "app em foco (Finder)"; sem nome, só o motivo.
+    private func named(_ reason: String, _ app: String?) -> String {
+        app.map { String(format: "%@ (%@)", reason, $0) } ?? reason
+    }
+
     func updatePlayback() {
         let globalReason: String? = userPaused ? L("pausado por você")
             : power.reasons.sorted().first.map(PowerMonitor.title) ?? optionalPowerReason
@@ -507,8 +520,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             case .screen: byFocus = focused.contains(c.frame)
             case .all: byFocus = !focused.isEmpty
             }
-            let reason = globalReason ?? (byFocus ? L("app em foco") : video.contains(c.frame) ? L("vídeo tocando")
-                : music ? L("música tocando") : c.isVisible ? nil : L("coberto por janelas"))
+            // O motivo diz qual app pausou, para um "pausado sem motivo" se explicar sozinho no menu.
+            let focusApp = focus.focusedApp(on: c.frame) ?? focus.focusedScreens.first.flatMap { focus.focusedApp(on: $0.frame) }
+            let reason = globalReason
+                ?? (byFocus ? named(L("app em foco"), focusApp)
+                    : video.contains(c.frame) ? named(L("vídeo tocando"), focus.videoApp(on: c.frame))
+                    : music ? L("música tocando") : c.isVisible ? nil : L("coberto por janelas"))
             c.setPaused(reason != nil, synced: Preferences.syncScreens)
             states.append((c.name, reason))
         }
@@ -553,6 +570,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             let file = url(for: c.uuid)?.lastPathComponent ?? "nenhum"
             let kind = media[url(for: c.uuid) ?? URL(fileURLWithPath: "/")].map { $0.transcoded ? "cópia otimizada" : "original" } ?? "-"
             lines.append("- \(c.name): \(Int(c.frame.width))x\(Int(c.frame.height)) @\(Int(c.scale))x · \(file) (\(kind))")
+            lines.append("  " + SystemWallpaper.describe(screen: c.uuid))
         }
         lines += ["", "Estado: " + (statusLines.isEmpty ? "sem wallpaper" : statusLines.joined(separator: " | "))]
         lines.append("Opções: ajuste \(Preferences.fitMode.rawValue), fps \(Preferences.videoFrameRate.rawValue), "
