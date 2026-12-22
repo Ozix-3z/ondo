@@ -11,7 +11,7 @@ concurrency:
 
 jobs:
   build-and-smoke:
-    runs-on: macos-26
+    runs-on: macos-15 # mais máquinas livres que o macos-26 (fila longa e jobs cancelados por falta de runner)
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@v4
