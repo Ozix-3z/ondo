@@ -12,6 +12,7 @@ on:
 permissions:
   contents: write
   pull-requests: write
+  actions: write # disparar o CI no PR de versão
 
 jobs:
   release-please:
@@ -22,6 +23,13 @@ jobs:
     steps:
       - id: rp
         uses: googleapis/release-please-action@v4
+      # PR aberto pelo token do Actions não dispara `pull_request`, então o CI não rodaria no PR de versão.
+      # workflow_dispatch é a exceção que esse token pode disparar; o check aparece no commit do PR.
+      - name: CI no PR de versão
+        if: steps.rp.outputs.pr && steps.rp.outputs.release_created != 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh api -X POST "repos/${{ github.repository }}/actions/workflows/ci.yml/dispatches" -f ref=release-please--branches--main
 
   dmg:
     needs: release-please
