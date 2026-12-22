@@ -67,7 +67,9 @@ enum SystemWallpaper {
             ondoLog("não deu para restaurar o fundo original: %@", error.localizedDescription)
         }
         Preferences.setOriginalWallpaper(nil, screen: uuid)
-        removeStills(screen: uuid, keeping: nil)
+        current[uuid] = nil
+        // Os quadros não são apagados aqui: outros Spaces podem ainda apontar para eles, e sem o arquivo o macOS
+        // mostraria o fundo padrão (inclusive na tela de bloqueio). pruneStills() limpa os antigos.
     }
 
     /// Devolve o fundo original de todos os monitores que o Ondo alterou.
@@ -100,11 +102,14 @@ enum SystemWallpaper {
         return folder.appendingPathComponent("still-\(uuid)-\(hash).png")
     }
 
+    /// Quadro atual de cada monitor (uuid), para ensureCurrent() conferir o Space em que você está.
+    private static var current: [String: (png: URL, fit: FitMode)] = [:]
+
     private static func set(_ png: URL, uuid: String, fit: FitMode) {
         guard let screen = screen(uuid) else { return }
         do {
             try NSWorkspace.shared.setDesktopImageURL(png, for: screen, options: options(fit))
-            removeStills(screen: uuid, keeping: png)
+            current[uuid] = (png, fit)
         } catch {
             ondoLog("não deu para definir o fundo do sistema: %@", error.localizedDescription)
         }
@@ -121,12 +126,44 @@ enum SystemWallpaper {
         }
     }
 
-    private static func removeStills(screen uuid: String, keeping: URL?) {
-        let files = (try? FileManager.default.contentsOfDirectory(at: folder, includingPropertiesForKeys: nil)) ?? []
-        for f in files where f.lastPathComponent.hasPrefix("still-\(uuid)-") && f.lastPathComponent != keeping?.lastPathComponent {
-            try? FileManager.default.removeItem(at: f)
+    /// `setDesktopImageURL` só muda o Space atual. Ao trocar de Space, acordar ou desbloquear, confere se o Space em
+    /// que você está tem o quadro atual; se não tiver (Space novo, ou o macOS trocou), aplica de novo. Assim a tela de
+    /// bloqueio, que segue o Space atual, mostra o quadro do Ondo e não o fundo padrão.
+    static func ensureCurrent() {
+        guard enabled, Preferences.stillAsSystemWallpaper else { return }
+        for (uuid, item) in current {
+            guard let screen = screen(uuid), FileManager.default.fileExists(atPath: item.png.path) else { continue }
+            let shown = NSWorkspace.shared.desktopImageURL(for: screen)?.standardizedFileURL.path
+            guard shown != item.png.standardizedFileURL.path else { continue }
+            ondoLog("fundo do sistema: Space atual de %@ sem o quadro do Ondo; aplicando de novo", screen.localizedName)
+            set(item.png, uuid: uuid, fit: item.fit)
         }
     }
+
+    /// No launch: apaga quadros com mais de 7 dias que não são o atual de nenhum monitor. Antes eram apagados na hora
+    /// de cada troca, e Spaces que ainda apontavam para eles caíam no fundo padrão do macOS.
+    static func pruneStills() {
+        let inUse = Set(NSScreen.screens.compactMap { NSWorkspace.shared.desktopImageURL(for: $0)?.standardizedFileURL.path })
+        let limit = Date().addingTimeInterval(-7 * 24 * 3600)
+        let files = (try? FileManager.default.contentsOfDirectory(at: folder, includingPropertiesForKeys: [.contentModificationDateKey])) ?? []
+        for f in files where f.lastPathComponent.hasPrefix("still-") && !inUse.contains(f.standardizedFileURL.path) {
+            let date = (try? f.resourceValues(forKeys: [.contentModificationDateKey]).contentModificationDate) ?? .distantPast
+            if date < limit { try? FileManager.default.removeItem(at: f) }
+        }
+    }
+
+    // i18n:off — diagnóstico, sempre em português.
+    /// Para o "Copiar diagnóstico": o fundo do sistema agora, se é quadro do Ondo e se o arquivo existe.
+    static func describe(screen uuid: String) -> String {
+        guard let screen = screen(uuid) else { return "-" }
+        guard let url = NSWorkspace.shared.desktopImageURL(for: screen) else { return "fundo do sistema: nenhum" }
+        let ours = url.path.hasPrefix(folder.path)
+        let exists = FileManager.default.fileExists(atPath: url.path)
+        let original = Preferences.originalWallpaper(screen: uuid)?.url.lastPathComponent ?? "-"
+        return "fundo do sistema: \(url.lastPathComponent) (\(ours ? "quadro do Ondo" : "não é do Ondo"), "
+            + "\(exists ? "arquivo existe" : "ARQUIVO SUMIU")), original guardado: \(original)"
+    }
+    // i18n:on
 
     private nonisolated static func still(of url: URL) async -> CGImage? {
         if url.isVideo {

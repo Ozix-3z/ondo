@@ -6,8 +6,16 @@ import IOKit.pwr_mgt
 @MainActor
 final class FocusMonitor: NSObject {
     var onChange: (() -> Void)?
-    private(set) var focusedScreenFrames: [CGRect] = []
-    private(set) var videoScreenFrames: [CGRect] = []
+    /// Monitores onde o app em foco está na frente, e onde há janela de app tocando vídeo, com o app responsável.
+    private(set) var focusedScreens: [(frame: CGRect, pid: Int32)] = []
+    private(set) var videoScreens: [(frame: CGRect, pid: Int32)] = []
+    var focusedScreenFrames: [CGRect] { focusedScreens.map(\.frame) }
+    var videoScreenFrames: [CGRect] { videoScreens.map(\.frame) }
+
+    /// Nome do app responsável por pausar o monitor `frame` (para a linha de status).
+    func focusedApp(on frame: CGRect) -> String? { appName(focusedScreens.first { $0.frame == frame }?.pid) }
+    func videoApp(on frame: CGRect) -> String? { appName(videoScreens.first { $0.frame == frame }?.pid) }
+    private func appName(_ pid: Int32?) -> String? { pid.flatMap { NSRunningApplication(processIdentifier: $0)?.localizedName } }
     private(set) var musicPlaying = false
     private var timer: Timer?
 
@@ -40,17 +48,25 @@ final class FocusMonitor: NSObject {
         let me = ProcessInfo.processInfo.processIdentifier
         let windows = isEnabled ? CGWindowListCopyWindowInfo([.optionOnScreenOnly, .excludeDesktopElements], kCGNullWindowID)
             as? [[String: Any]] ?? [] : []
-        // Não dá para saber qual janela do app em foco recebe os cliques sem a permissão de Acessibilidade, e a
-        // ordem da lista não ajuda (uma janela em tela cheia num monitor vem sempre na frente das do outro).
-        // Então conta todos os monitores em que o app aparece.
+        // Sem a permissão de Acessibilidade não dá para saber qual janela recebe os cliques. Conta o monitor em que
+        // a janela mais à frente é do app em foco (FocusRules.frontScreens): uma janela dele escondida atrás de outras,
+        // como a do Finder quando você clica na mesa, não pausa.
         let front = NSWorkspace.shared.frontmostApplication?.processIdentifier
-        let focused = screens(of: Set([front].compactMap { $0 }).subtracting([me]), in: windows)
+        let list = Self.windows(windows)
+        let screens = NSScreen.screens.map(\.frame)
+        let primaryHeight = NSScreen.screens.first?.frame.height ?? 0
+        let focused = FocusRules.frontScreens(of: Set([front].compactMap { $0 }).subtracting([me]), windows: list,
+                                              screens: screens, primaryHeight: primaryHeight)
         let (videoPIDs, soundPIDs) = isEnabled ? Self.playing() : ([], [])
-        let video = screens(of: videoPIDs.subtracting([me]), in: windows)
+        let video = FocusRules.screens(of: videoPIDs.subtracting([me]), windows: list, screens: screens,
+                                       primaryHeight: primaryHeight)
         let music = !soundPIDs.subtracting(videoPIDs).subtracting([me]).isEmpty
-        guard focused != focusedScreenFrames || video != videoScreenFrames || music != musicPlaying else { return }
-        focusedScreenFrames = focused
-        videoScreenFrames = video
+        func same(_ a: [(frame: CGRect, pid: Int32)], _ b: [(frame: CGRect, pid: Int32)]) -> Bool {
+            a.count == b.count && zip(a, b).allSatisfy { $0.frame == $1.frame && $0.pid == $1.pid }
+        }
+        guard !same(focused, focusedScreens) || !same(video, videoScreens) || music != musicPlaying else { return }
+        focusedScreens = focused
+        videoScreens = video
         musicPlaying = music
         onChange?()
     }
@@ -91,30 +107,15 @@ final class FocusMonitor: NSObject {
         return current
     }
 
-    /// Monitores com janela normal desses apps. Posição e PID não exigem permissão de Gravação de Tela.
-    private func screens(of pids: Set<pid_t>, in windows: [[String: Any]]) -> [CGRect] {
-        guard !pids.isEmpty, let primary = NSScreen.screens.first else { return [] }
-        var frames: [CGRect] = []
-        for w in windows {
-            guard let pid = w[kCGWindowOwnerPID as String] as? pid_t, pids.contains(pid),
-                  w[kCGWindowLayer as String] as? Int == 0,
-                  (w[kCGWindowAlpha as String] as? Double ?? 1) > 0,
+    /// Janelas do CGWindowList no formato das regras (FocusRules), na mesma ordem (da frente para trás).
+    /// Posição e PID não exigem permissão de Gravação de Tela.
+    private static func windows(_ raw: [[String: Any]]) -> [FocusRules.Window] {
+        raw.compactMap { w in
+            guard let pid = w[kCGWindowOwnerPID as String] as? pid_t,
                   let dict = w[kCGWindowBounds as String] as? NSDictionary,
-                  let rect = CGRect(dictionaryRepresentation: dict),
-                  rect.width > 100, rect.height > 100
-            else { continue }
-            // Coordenadas do CGWindowList têm origem no topo da tela principal; as do NSScreen, embaixo.
-            // Janela fora de todas as telas é a miniatura do Stage Manager: não conta.
-            let flipped = CGRect(x: rect.minX, y: primary.frame.height - rect.maxY, width: rect.width, height: rect.height)
-            func overlap(_ s: NSScreen) -> CGFloat {
-                let i = s.frame.intersection(flipped)
-                return i.isNull ? 0 : i.width * i.height
-            }
-            if let screen = NSScreen.screens.max(by: { overlap($0) < overlap($1) }), overlap(screen) > 0,
-               !frames.contains(screen.frame) {
-                frames.append(screen.frame)
-            }
+                  let rect = CGRect(dictionaryRepresentation: dict) else { return nil }
+            return FocusRules.Window(pid: pid, layer: w[kCGWindowLayer as String] as? Int ?? 0,
+                                     alpha: w[kCGWindowAlpha as String] as? Double ?? 1, bounds: rect)
         }
-        return frames.sorted { ($0.minX, $0.minY) < ($1.minX, $1.minY) }
     }
 }
