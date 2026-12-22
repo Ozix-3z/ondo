@@ -17,6 +17,9 @@ gif() { ffmpeg -loglevel error -y -f lavfi -i "testsrc2=size=$2:rate=$3:duration
 [ -f "$M/test.gif" ] || gif test.gif 1280x720 15 4
 [ -f "$M/quadrado.gif" ] || gif quadrado.gif 720x720 10 3
 [ -f "$M/test.mp4" ] || ffmpeg -loglevel error -y -f lavfi -i "mandelbrot=size=1920x1080:rate=30" -t 6 -c:v h264 -pix_fmt yuv420p "$M/test.mp4"
+# 10 quadros distintos repetidos 4 vezes, mais 1 s parado no fim: testa a deduplicação do GIFRenderer.
+[ -f "$M/repetido.gif" ] || ffmpeg -loglevel error -y -f lavfi -i "testsrc2=size=640x360:rate=10:duration=1" \
+    -vf "loop=loop=3:size=10:start=0,tpad=stop_mode=clone:stop_duration=1,split[a][b];[a]palettegen[p];[b][p]paletteuse" "$M/repetido.gif"
 [ -f "$M/test60.mp4" ] || ffmpeg -loglevel error -y -f lavfi -i "testsrc2=size=1920x1080:rate=60" -t 4 -c:v h264 -pix_fmt yuv420p "$M/test60.mp4"
 [ -f "$M/test.png" ] || ffmpeg -loglevel error -y -f lavfi -i "testsrc2=size=640x360:rate=10:duration=2" -plays 0 -f apng "$M/test.png"
 if command -v gif2webp >/dev/null; then [ -f "$M/test.webp" ] || gif2webp -quiet "$M/quadrado.gif" -o "$M/test.webp"; fi
@@ -84,6 +87,10 @@ check "memória com o GIF de teste < $MEM_LIMIT MB (${MB} MB)" "[ ${MB:-9999} -l
 check "PNG animado (APNG) carregado" "use test.png"
 if [ -f "$M/test.webp" ]; then check "WebP animado carregado" "use test.webp"; fi
 check "MP4 carregado" "use test.mp4"
+check "GIF com quadros repetidos carregado" "use repetido.gif"
+DEDUP=$(grep -o 'GIF repetido.gif: [0-9]* quadros, [0-9]* trocas, [0-9]* distintos' "$TMP/log" | tail -1)
+check "quadros repetidos guardados uma vez só (${DEDUP:-sem log})" \
+    "echo '$DEDUP' | awk '{ exit !(\$5 < \$3 && \$7 <= 12) }'"
 
 echo "== trocas e recursos"
 for _ in 1 2 3 4 5; do use test.gif; use test.mp4; done
@@ -122,26 +129,11 @@ sleep 1.5
 read -r _ _ ALERTS <<<"$("$TMP/win" "$PID")"
 check "arquivo corrompido mostra alerta" "[ '${ALERTS:-0}' -ge 1 ]"
 check "app continua rodando depois do erro" "kill -0 $PID 2>/dev/null"
-EXPECTED=3; [ -f "$M/test.webp" ] && EXPECTED=4 # gif, png, mp4 (+ webp): sem repetir e sem o corrompido
+EXPECTED=4; [ -f "$M/test.webp" ] && EXPECTED=5 # gif, png, mp4, repetido.gif (+ webp): sem repetir e sem o corrompido
 RECENTS=$(defaults read "$ID" recentFiles 2>/dev/null | grep -c "length =")
 check "recentes: $RECENTS arquivos (esperado $EXPECTED)" "[ '$RECENTS' = '$EXPECTED' ]"
 
-echo "== GIF grande como vídeo (opção Otimizar GIFs grandes, desligada por padrão)"
-check "padrão: GIF não foi convertido" "! grep -q 'convertido em vídeo' '$TMP/log'"
-kill "$PID" 2>/dev/null; wait "$PID" 2>/dev/null; sleep 1
-defaults write "$ID" optimizeLargeGIFs -bool true
 restart() { ONDO_SMOKE=1 "$APP/Contents/MacOS/Ondo" -AppleLanguages "(pt-BR)" >>"$TMP/log" 2>&1 & PID=$!; sleep 2; }
-restart
-# test.gif tem ~220 MB decodificado: passa do limite de 64 MB e vira vídeo em cache (GIFTranscoder).
-for _ in $(seq 60); do grep -q 'test.gif agora toca como vídeo' "$TMP/log" && break; sleep 0.5; done
-check "GIF grande convertido em vídeo" "grep -q 'convertido em vídeo' '$TMP/log'"
-sleep 2 # crossfade e liberação dos quadros do GIF
-MB=$(footprint_mb)
-check "memória com o GIF já como vídeo < 150 MB (${MB} MB)" "[ ${MB:-9999} -lt 150 ]"
-kill "$PID" 2>/dev/null; wait "$PID" 2>/dev/null; sleep 1
-restart
-for _ in $(seq 40); do grep -q 'test.gif (vídeo otimizado)' "$TMP/log" && break; sleep 0.25; done
-check "reaberto direto do vídeo em cache" "grep -q 'test.gif (vídeo otimizado)' '$TMP/log'"
 
 echo "== Mac quente (ONDO_FAKE_THERMAL)"
 kill "$PID" 2>/dev/null; wait "$PID" 2>/dev/null; sleep 1
@@ -157,7 +149,6 @@ defaults write "$ID" respectReduceMotion -bool false
 
 echo "== vídeo otimizado (tamanho da tela e 30 fps, padrão)"
 kill "$PID" 2>/dev/null; wait "$PID" 2>/dev/null; sleep 1
-defaults delete "$ID" optimizeLargeGIFs
 restart
 check "vídeo de 60 fps carregado" "use test60.mp4"
 for _ in $(seq 120); do grep -q 'test60.mp4 otimizado para' "$TMP/log" && break; sleep 0.5; done

@@ -11,6 +11,12 @@ protocol Renderer: AnyObject {
     func whenReady(_ layer: CALayer, _ done: @escaping () -> Void)
     /// Libera o que o layer usa (animação, player). Chamado ao trocar de arquivo ou fechar a janela.
     func teardown(_ layer: CALayer)
+    /// Antes de pausar ou retomar este layer (o vídeo separa um player dividido entre monitores).
+    func willSetPaused(_ paused: Bool, layer: CALayer)
+}
+
+extension Renderer {
+    func willSetPaused(_ paused: Bool, layer: CALayer) {}
 }
 
 extension NSScreen {
@@ -201,6 +207,7 @@ final class WallpaperWindowController: NSObject {
         let isNew = isPaused == nil
         isPaused = paused
         stopRamp()
+        renderer.willSetPaused(paused, layer: mediaLayer)
         if isNew {
             // Camada nova: só liga ou desliga. Sincronizar aqui faria o vídeo pular logo depois do primeiro
             // quadro, no meio do crossfade, e o arquivo antigo piscaria por baixo. (O GIF já nasce no relógio comum.)

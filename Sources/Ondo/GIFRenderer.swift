@@ -9,7 +9,8 @@ import Accelerate
 /// Em telas não-Retina, cada layer ganha frames próprios no tamanho exato da tela (ver `layout`).
 /// Imutável depois do init, por isso pode ser usado fora da main thread.
 final class GIFRenderer: Renderer, @unchecked Sendable {
-    private let frames: [IOSurface]
+    private let frames: [IOSurface] // um por troca de quadro; quadros iguais são a mesma IOSurface
+    private let uniqueCount: Int // quantas IOSurfaces distintas (a memória de verdade)
     private let keyTimes: [NSNumber]
     private let duration: CFTimeInterval
     /// Relógio compartilhado: todos os layers medem a fase da animação a partir daqui.
@@ -39,12 +40,26 @@ final class GIFRenderer: Renderer, @unchecked Sendable {
 
         var frames: [IOSurface] = []
         var delays: [Double] = []
+        var unique: [Int: [IOSurface]] = [:] // hash dos bytes -> quadros distintos com esse hash
         frames.reserveCapacity(count)
         for i in 0..<count {
             guard let thumb = CGImageSourceCreateThumbnailAtIndex(source, i, options as CFDictionary),
-                  let image = Self.surface(from: thumb) else { continue }
+                  var image = Self.surface(from: thumb) else { continue }
+            let delay = Self.delay(source, i)
+            // Quadro igual a um já decodificado: usa o mesmo (memória uma vez só, imagem idêntica).
+            let hash = Self.hash(image)
+            if let same = unique[hash]?.first(where: { Self.equal($0, image) }) {
+                image = same
+            } else {
+                unique[hash, default: []].append(image)
+            }
+            // Igual ao anterior: só estende a duração dele (o Core Animation troca o conteúdo menos vezes).
+            if let last = frames.last, last === image {
+                delays[delays.count - 1] += delay
+                continue
+            }
             frames.append(image)
-            delays.append(Self.delay(source, i))
+            delays.append(delay)
         }
         guard !frames.isEmpty else { throw LoadError.invalid }
 
@@ -54,7 +69,12 @@ final class GIFRenderer: Renderer, @unchecked Sendable {
         for d in delays { keyTimes.append(NSNumber(value: t / total)); t += d }
         keyTimes.append(1) // modo discreto: um keyTime a mais que valores
 
+        let distinct = Set(frames.map(ObjectIdentifier.init)).count
+        if frames.count < count || distinct < frames.count {
+            ondoLog("GIF %@: %d quadros, %d trocas, %d distintos", url.lastPathComponent, count, frames.count, distinct)
+        }
         self.frames = frames
+        self.uniqueCount = distinct
         self.keyTimes = keyTimes
         self.duration = total
     }
@@ -67,12 +87,24 @@ final class GIFRenderer: Renderer, @unchecked Sendable {
         return (width, height)
     }
 
-    /// Memória que os quadros ocupariam decodificados (sem o teto do orçamento), ou nil se não for animado.
-    static func decodedBytes(url: URL, maxPixelSize: CGFloat) -> Double? {
-        guard let source = CGImageSourceCreateWithURL(url as CFURL, [kCGImageSourceShouldCache: false] as CFDictionary),
-              CGImageSourceGetCount(source) > 1, case let (width, height)? = pixelSize(source) else { return nil }
-        let scale = min(max(width, height), Double(maxPixelSize)) / max(width, height)
-        return Double(CGImageSourceGetCount(source)) * width * height * scale * scale * 4
+    /// Hash dos pixels do quadro (só no load). Colisão é resolvida por `equal`.
+    private static func hash(_ surface: IOSurface) -> Int {
+        surface.lock(options: .readOnly, seed: nil)
+        defer { surface.unlock(options: .readOnly, seed: nil) }
+        var hasher = Hasher()
+        hasher.combine(bytes: UnsafeRawBufferPointer(start: surface.baseAddress, count: surface.bytesPerRow * surface.height))
+        return hasher.finalize()
+    }
+
+    private static func equal(_ a: IOSurface, _ b: IOSurface) -> Bool {
+        guard a.width == b.width, a.height == b.height, a.bytesPerRow == b.bytesPerRow else { return false }
+        a.lock(options: .readOnly, seed: nil)
+        b.lock(options: .readOnly, seed: nil)
+        defer {
+            b.unlock(options: .readOnly, seed: nil)
+            a.unlock(options: .readOnly, seed: nil)
+        }
+        return memcmp(a.baseAddress, b.baseAddress, a.bytesPerRow * a.height) == 0
     }
 
     /// Copia o frame para uma IOSurface BGRA. O Core Animation usa IOSurface direto (zero-copy);
@@ -148,7 +180,7 @@ final class GIFRenderer: Renderer, @unchecked Sendable {
         // No Retina a densidade já esconde isso e não vale a memória extra. ".center" já é 1:1.
         let width = Int(bounds.width * scale), height = Int(bounds.height * scale)
         let exact = scale < 2 && fit != .center
-            && Double(frames.count * width * height * 4) <= Self.memoryBudget
+            && Double(uniqueCount * width * height * 4) <= Self.memoryBudget
         let wanted = exact ? "\(width)x\(height)-\(fit.rawValue)" : Self.sourceName
         guard layer.name != wanted else { return }
 
@@ -157,7 +189,14 @@ final class GIFRenderer: Renderer, @unchecked Sendable {
         guard exact else { return }
         layer.name = wanted
         Self.scaleQueue.async { [self] in
-            let scaled = frames.compactMap { Self.resample($0, width: width, height: height, fit: fit) }
+            // Quadro repetido (mesma IOSurface) é redimensionado uma vez só e reaproveitado.
+            var done: [ObjectIdentifier: IOSurface] = [:]
+            let scaled = frames.compactMap { frame -> IOSurface? in
+                if let ready = done[ObjectIdentifier(frame)] { return ready }
+                let out = Self.resample(frame, width: width, height: height, fit: fit)
+                done[ObjectIdentifier(frame)] = out
+                return out
+            }
             DispatchQueue.main.async { [self] in
                 // Descarta se o ajuste mudou ou o layer saiu da tela enquanto gerava.
                 guard scaled.count == frames.count, layer.name == wanted, layer.superlayer != nil else { return }

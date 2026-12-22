@@ -147,7 +147,6 @@ enum Preferences {
         static let focusPause = "focusPause"
         static let syncScreens = "syncScreens"
         static let stillAsSystemWallpaper = "stillAsSystemWallpaper"
-        static let optimizeLargeGIFs = "optimizeLargeGIFs"
         static let videoFrameRate = "videoFrameRate"
         static let welcomed = "welcomed"
         static let collectionBookmark = "collectionBookmark"
@@ -226,13 +225,6 @@ enum Preferences {
     static var stillAsSystemWallpaper: Bool {
         get { defaults.bool(forKey: Key.stillAsSystemWallpaper) }
         set { defaults.set(newValue, forKey: Key.stillAsSystemWallpaper) }
-    }
-
-    /// GIF grande vira vídeo HEVC em cache (ver GIFTranscoder). Desligado por padrão: economiza memória, mas o vídeo
-    /// custa CPU contínua (~7% somando o VTDecoderXPCService, num MacBook Pro), contra ~0,1% do GIF tocando como GIF.
-    static var optimizeLargeGIFs: Bool {
-        get { defaults.bool(forKey: Key.optimizeLargeGIFs) }
-        set { defaults.set(newValue, forKey: Key.optimizeLargeGIFs) }
     }
 
     static var videoFrameRate: VideoFrameRate {
