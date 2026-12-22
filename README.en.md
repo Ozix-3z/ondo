@@ -21,7 +21,7 @@ The first time, a welcome window helps you choose the wallpaper (a file or a fol
 - **Display:** scaling (Fill, Fit, Stretch, Center), sync displays, use a still frame on the lock screen.
 - **Collection:** a folder that changes on its own, every interval (5 min to 1 day) or through the day, optionally shuffled. Changes use a crossfade, don't go into Recents and don't happen during pauses. Choosing a file by hand turns it off.
 - **Pauses:** app in focus, video playing, music playing, on battery, low battery, Reduce motion on, Mac hot. Always pauses when the screen is locked, the Mac or display sleeps, the screen saver runs, Low Power Mode is on, or windows cover the display.
-- **Performance:** video frame rate (15, 24, 30 or Original) and fit to screen size (videos larger than the screen, or with more fps than chosen, get a lighter copy once, in the background); optimize large GIFs (off: saves memory but costs CPU); the optimized copies cache; Ondo's own CPU, paused time and memory over the last hour.
+- **Performance:** video frame rate (15, 24, 30 or Original) and fit to screen size (videos larger than the screen, or with more fps than chosen, get a lighter copy once, in the background); the video copies cache; Ondo's own CPU, paused time and memory over the last hour.
 - **About:** version and **Copy Diagnostics** for bug reports.
 
 ## Build

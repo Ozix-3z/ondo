@@ -63,8 +63,7 @@ As opções ficam em **Preferências**, cada uma com a explicação ao lado:
   - **Com o Mac quente** (ligado): quando o estado térmico do macOS passa a "sério", ou seja, o Mac já está segurando o desempenho para esfriar.
 - **Desempenho:**
   - **Vídeos:** **Quadros por segundo** (15, 24, 30 ou Original; padrão 30) e **Ajustar ao tamanho da tela** (ligado).
-  - **Otimizar GIFs grandes** (desligado).
-  - O cache das cópias otimizadas.
+  - O cache das cópias de vídeo.
 - **Desempenho** também mostra a CPU média do Ondo, o tempo pausado na última hora e a memória agora.
 - **Sobre:** versão e **Copiar diagnóstico** (versão, monitores, opções e as últimas linhas do log, sem caminhos de pasta), para colar num relato de problema.
 
@@ -72,7 +71,6 @@ Detalhes:
 
 - **Pausa automática:** acontece com a tela bloqueada, o monitor ou o Mac em repouso, o protetor de tela, o modo Pouca Energia, ou quando janelas cobrem o monitor. Pausar e voltar desacelera e acelera suavemente, e a troca de arquivo usa crossfade.
 - **Vídeos mais leves:** decodificar vídeo custa pixels × quadros por segundo. Quando o vídeo é maior que a tela ou tem mais quadros por segundo que o escolhido, o Ondo toca o original na hora e gera uma vez, em segundo plano, uma cópia sem áudio no tamanho que cobre a maior tela e no fps escolhido (HEVC, ou H.264 em Mac sem encoder HEVC). Quando a cópia fica pronta, troca para ela com crossfade, e das próximas vezes abre direto a cópia. Vídeos que já cabem tocam o original. As cópias ficam em `~/Library/Caches/app.ondo.Ondo/optimized` e são apagadas depois de 30 dias sem uso.
-- **GIFs grandes** (opção, desligada): quando os quadros decodificados passariam de 64 MB, o Ondo toca o GIF na hora e, em segundo plano, converte uma vez em vídeo HEVC (H.264 em Mac sem encoder HEVC). Quando termina, troca para o vídeo com crossfade. A memória cai de centenas para algumas dezenas de MB, mas o vídeo custa CPU contínua: num MacBook Pro, uns 7% somando o `VTDecoderXPCService`, contra ~0,1% do GIF. Os vídeos ficam em `~/Library/Caches/app.ondo.Ondo/transcoded` e são apagados depois de 30 dias sem uso. A transparência vira fundo preto, como já acontecia no GIF.
 - **Telas não-Retina:** os GIFs são redimensionados com Lanczos para o tamanho exato da tela, o que deixa a imagem mais nítida. Isso custa memória extra (até 256 MB por monitor).
 - **Tela de bloqueio** (Preferências › Exibição, desligada por padrão): põe um quadro parado do arquivo como fundo do sistema. Ele aparece na tela de bloqueio, no Mission Control e no login: o fundo antigo não aparece antes do Ondo abrir, porque o Ondo começa tocando desse mesmo quadro. Ao desligar, ou em **Remover wallpaper**, o fundo original volta. Limites do macOS:
   - a barra de menus escolhe o modo claro ou escuro pelo topo do fundo do sistema e só recalcula no Mission Control. Ao trocar de um arquivo claro para um escuro, a barra pode ficar clara até você abrir o Mission Control. O quadro é gravado sem alteração, para a tela de bloqueio mostrar o arquivo como ele é;

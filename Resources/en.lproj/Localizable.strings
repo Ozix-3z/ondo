@@ -139,11 +139,7 @@
 "Vídeos maiores que a tela são reduzidos uma vez." = "Videos larger than the screen are scaled down once.";
 "Decodificar vídeo custa pixels × quadros. Quando o vídeo é maior que a tela ou tem mais quadros por segundo que o escolhido, o Ondo toca o original na hora e gera uma vez, em segundo plano, uma cópia no tamanho da tela e no fps escolhido. Quando a cópia fica pronta, troca para ela com um crossfade; das próximas vezes, abre direto a cópia. Um vídeo 4K a 60 fps numa tela comum cai para uma fração do trabalho. Vídeos que já cabem não mudam." = "Decoding video costs pixels × frames. When a video is larger than the screen or has more frames per second than chosen, Ondo plays the original right away and makes a copy once, in the background, at screen size and the chosen frame rate. When the copy is ready it switches to it with a crossfade; next time it opens the copy directly. A 4K 60 fps video on a regular screen drops to a fraction of the work. Videos that already fit don’t change.";
 "Vídeos" = "Videos";
-"Otimizar GIFs grandes" = "Optimize large GIFs";
-"Usa bem menos memória, mas gasta mais CPU e bateria." = "Uses much less memory, but more CPU and battery.";
-"Um GIF guarda cada quadro já decodificado e pode ocupar centenas de MB. Quando passa de 64 MB, o Ondo converte o GIF uma vez em vídeo HEVC, em segundo plano, e toca com o decodificador do Mac. O GIF aparece na hora e troca para o vídeo com um crossfade. GIFs pequenos não mudam.\n\nO custo: o vídeo é decodificado o tempo todo, o que gasta alguns % de CPU e mais bateria, enquanto o GIF tocando como GIF quase não usa CPU. Vale ligar só se faltar memória." = "A GIF keeps every frame decoded and can take hundreds of MB. Above 64 MB, Ondo converts the GIF once into HEVC video, in the background, and plays it with the Mac’s decoder. The GIF shows right away and switches to the video with a crossfade. Small GIFs don’t change.\n\nThe cost: the video is decoded all the time, which uses a few % of CPU and more battery, while a GIF played as a GIF barely uses any CPU. Only worth turning on if memory is tight.";
 "Cache" = "Cache";
-"Cópias otimizadas" = "Optimized copies";
 " · apagados após 30 dias sem uso" = " · deleted after 30 days unused";
 "Limpar" = "Clear";
 "CPU média do Ondo" = "Ondo’s average CPU";
@@ -196,3 +192,4 @@
 "No canto de cima, à direita. Clique nele para trocar o wallpaper, pausar ou abrir as Preferências." = "At the top right. Click it to change the wallpaper, pause or open Settings.";
 "Pronto" = "Done";
 "tocando" = "playing";
+"Cópias de vídeo" = "Video copies";

@@ -125,9 +125,6 @@ final class SettingsModel: ObservableObject {
     @Published var pauseOnLowBattery: Bool {
         didSet { if pauseOnLowBattery != oldValue { app.setPauseOnLowBattery(pauseOnLowBattery) } }
     }
-    @Published var optimizeGIFs: Bool {
-        didSet { if optimizeGIFs != oldValue { app.setOptimizeLargeGIFs(optimizeGIFs) } }
-    }
     @Published var videoFrameRate: VideoFrameRate {
         didSet { if videoFrameRate != oldValue { app.setVideoFrameRate(videoFrameRate) } }
     }
@@ -151,7 +148,6 @@ final class SettingsModel: ObservableObject {
         pauseOnBattery = Preferences.pauseOnBattery
         pauseWhenHot = Preferences.pauseWhenHot
         pauseOnLowBattery = Preferences.pauseOnLowBattery
-        optimizeGIFs = Preferences.optimizeLargeGIFs
         videoFrameRate = Preferences.videoFrameRate
         limitVideoToScreen = Preferences.limitVideoToScreen
         autoUpdates = app.updater.updater.automaticallyChecksForUpdates
@@ -698,14 +694,8 @@ private struct PerformancePane: View {
             } header: {
                 Text("Vídeos")
             }
-            Section {
-                Row("Otimizar GIFs grandes", caption: "Usa bem menos memória, mas gasta mais CPU e bateria.",
-                    info: "Um GIF guarda cada quadro já decodificado e pode ocupar centenas de MB. Quando passa de 64 MB, o Ondo converte o GIF uma vez em vídeo HEVC, em segundo plano, e toca com o decodificador do Mac. O GIF aparece na hora e troca para o vídeo com um crossfade. GIFs pequenos não mudam.\n\nO custo: o vídeo é decodificado o tempo todo, o que gasta alguns % de CPU e mais bateria, enquanto o GIF tocando como GIF quase não usa CPU. Vale ligar só se faltar memória.") {
-                    Switch(isOn: $model.optimizeGIFs)
-                }
-            }
             Section("Cache") {
-                Row("Cópias otimizadas",
+                Row("Cópias de vídeo",
                     caption: ByteCountFormatter.string(fromByteCount: model.cacheBytes, countStyle: .file)
                         + L(" · apagados após 30 dias sem uso")) {
                     Button("Limpar") { model.clearCache() }.disabled(model.cacheBytes == 0)

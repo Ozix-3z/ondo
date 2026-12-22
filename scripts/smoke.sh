@@ -126,22 +126,7 @@ EXPECTED=3; [ -f "$M/test.webp" ] && EXPECTED=4 # gif, png, mp4 (+ webp): sem re
 RECENTS=$(defaults read "$ID" recentFiles 2>/dev/null | grep -c "length =")
 check "recentes: $RECENTS arquivos (esperado $EXPECTED)" "[ '$RECENTS' = '$EXPECTED' ]"
 
-echo "== GIF grande como vídeo (opção Otimizar GIFs grandes, desligada por padrão)"
-check "padrão: GIF não foi convertido" "! grep -q 'convertido em vídeo' '$TMP/log'"
-kill "$PID" 2>/dev/null; wait "$PID" 2>/dev/null; sleep 1
-defaults write "$ID" optimizeLargeGIFs -bool true
 restart() { ONDO_SMOKE=1 "$APP/Contents/MacOS/Ondo" -AppleLanguages "(pt-BR)" >>"$TMP/log" 2>&1 & PID=$!; sleep 2; }
-restart
-# test.gif tem ~220 MB decodificado: passa do limite de 64 MB e vira vídeo em cache (GIFTranscoder).
-for _ in $(seq 60); do grep -q 'test.gif agora toca como vídeo' "$TMP/log" && break; sleep 0.5; done
-check "GIF grande convertido em vídeo" "grep -q 'convertido em vídeo' '$TMP/log'"
-sleep 2 # crossfade e liberação dos quadros do GIF
-MB=$(footprint_mb)
-check "memória com o GIF já como vídeo < 150 MB (${MB} MB)" "[ ${MB:-9999} -lt 150 ]"
-kill "$PID" 2>/dev/null; wait "$PID" 2>/dev/null; sleep 1
-restart
-for _ in $(seq 40); do grep -q 'test.gif (vídeo otimizado)' "$TMP/log" && break; sleep 0.25; done
-check "reaberto direto do vídeo em cache" "grep -q 'test.gif (vídeo otimizado)' '$TMP/log'"
 
 echo "== Mac quente (ONDO_FAKE_THERMAL)"
 kill "$PID" 2>/dev/null; wait "$PID" 2>/dev/null; sleep 1
@@ -157,7 +142,6 @@ defaults write "$ID" respectReduceMotion -bool false
 
 echo "== vídeo otimizado (tamanho da tela e 30 fps, padrão)"
 kill "$PID" 2>/dev/null; wait "$PID" 2>/dev/null; sleep 1
-defaults delete "$ID" optimizeLargeGIFs
 restart
 check "vídeo de 60 fps carregado" "use test60.mp4"
 for _ in $(seq 120); do grep -q 'test60.mp4 otimizado para' "$TMP/log" && break; sleep 0.5; done

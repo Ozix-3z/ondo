@@ -223,7 +223,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private var copySettings: LighterCopySettings {
         let screens = NSScreen.screens
         return LighterCopySettings(
-            optimizeGIFs: Preferences.optimizeLargeGIFs,
             videoFPS: Preferences.videoFrameRate.value,
             limitVideoToScreen: Preferences.limitVideoToScreen,
             maxPixel: screens.map { max($0.frame.width, $0.frame.height) * $0.backingScaleFactor }.max() ?? 2560,
@@ -285,11 +284,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             }
         }
         refreshScreens()
-    }
-
-    func setOptimizeLargeGIFs(_ on: Bool) {
-        Preferences.optimizeLargeGIFs = on
-        copySettingsChanged()
     }
 
     func setVideoFrameRate(_ rate: VideoFrameRate) {
@@ -574,7 +568,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         }
         lines += ["", "Estado: " + (statusLines.isEmpty ? "sem wallpaper" : statusLines.joined(separator: " | "))]
         lines.append("Opções: ajuste \(Preferences.fitMode.rawValue), fps \(Preferences.videoFrameRate.rawValue), "
-            + "tela \(Preferences.limitVideoToScreen), GIFs grandes \(Preferences.optimizeLargeGIFs), "
+            + "tela \(Preferences.limitVideoToScreen), "
             + "sincronizar \(Preferences.syncScreens), tela de bloqueio \(Preferences.stillAsSystemWallpaper)")
         lines.append("Pausas: foco \(Preferences.focusPause.rawValue), vídeo \(Preferences.pauseOnVideo), "
             + "música \(Preferences.pauseOnMusic), bateria \(Preferences.pauseOnBattery), "
