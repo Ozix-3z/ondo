@@ -1,5 +1,6 @@
 // Testes da regra de foco (Sources/Ondo/FocusRules.swift), sem XCTest nem AppKit.
-// Uso: swiftc Sources/Ondo/FocusRules.swift Tests/FocusRulesTests.swift -o build/focus-tests && build/focus-tests
+// Uso: swiftc Sources/Ondo/FocusRules.swift Tests/FocusRules/main.swift -o build/focus-tests && build/focus-tests
+// (main.swift: o swiftc só aceita código solto no arquivo com esse nome)
 import CoreGraphics
 import Foundation
 

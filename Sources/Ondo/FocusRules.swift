@@ -1,6 +1,6 @@
 import CoreGraphics
 
-/// Regras de "qual monitor tem qual app", sem AppKit, para poder testar (Tests/FocusRulesTests.swift).
+/// Regras de "qual monitor tem qual app", sem AppKit, para poder testar (Tests/FocusRules/main.swift).
 /// As janelas vêm do CGWindowListCopyWindowInfo, da frente para trás, em coordenadas com origem no topo da tela
 /// principal; os monitores, em coordenadas do NSScreen (origem embaixo).
 enum FocusRules {
