@@ -424,6 +424,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         let wanted = Preferences.focusPause != .off || Preferences.pauseOnVideo || Preferences.pauseOnMusic
         let globallyPaused = userPaused || !power.reasons.isEmpty || optionalPowerReason != nil
         let enabled = wanted && !globallyPaused && controllers.contains { $0.hasMedia }
+        focus.needsWindows = Preferences.focusPause != .off || Preferences.pauseOnVideo
+        focus.needsPlayback = Preferences.pauseOnVideo || Preferences.pauseOnMusic
         if focus.isEnabled != enabled { focus.isEnabled = enabled }
         collection.setPaused(globallyPaused)
         updatePlayback()

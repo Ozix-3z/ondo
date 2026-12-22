@@ -28,6 +28,10 @@ final class FocusMonitor: NSObject {
         }
     }
 
+    /// O que as pausas ligadas precisam consultar (AppDelegate.updateWatching): só isso roda a cada 2 s.
+    var needsWindows = true // foco ou vídeo: CGWindowListCopyWindowInfo
+    var needsPlayback = true // vídeo ou música: IOPMCopyAssertionsByProcess
+
     var isEnabled = false {
         didSet {
             timer?.invalidate()
@@ -36,7 +40,7 @@ final class FocusMonitor: NSObject {
                 // ponytail: polling leve (2 s) pega janela movida/fechada/minimizada sem pedir permissão de
                 // Acessibilidade; um AXObserver deixaria instantâneo, mas exige essa permissão.
                 let t = Timer(timeInterval: 2, target: self, selector: #selector(refresh), userInfo: nil, repeats: true)
-                t.tolerance = 1
+                t.tolerance = 1.5 // folga para o macOS agrupar as acordadas com as de outros apps
                 RunLoop.main.add(t, forMode: .common)
                 timer = t
             }
@@ -46,8 +50,9 @@ final class FocusMonitor: NSObject {
 
     @objc func refresh() {
         let me = ProcessInfo.processInfo.processIdentifier
-        let windows = isEnabled ? CGWindowListCopyWindowInfo([.optionOnScreenOnly, .excludeDesktopElements], kCGNullWindowID)
-            as? [[String: Any]] ?? [] : []
+        let windows = isEnabled && needsWindows
+            ? CGWindowListCopyWindowInfo([.optionOnScreenOnly, .excludeDesktopElements], kCGNullWindowID) as? [[String: Any]] ?? []
+            : []
         // Sem a permissão de Acessibilidade não dá para saber qual janela recebe os cliques. Conta o monitor em que
         // a janela mais à frente é do app em foco (FocusRules.frontScreens): uma janela dele escondida atrás de outras,
         // como a do Finder quando você clica na mesa, não pausa.
@@ -57,7 +62,7 @@ final class FocusMonitor: NSObject {
         let primaryHeight = NSScreen.screens.first?.frame.height ?? 0
         let focused = FocusRules.frontScreens(of: Set([front].compactMap { $0 }).subtracting([me]), windows: list,
                                               screens: screens, primaryHeight: primaryHeight)
-        let (videoPIDs, soundPIDs) = isEnabled ? Self.playing() : ([], [])
+        let (videoPIDs, soundPIDs) = isEnabled && needsPlayback ? Self.playing() : ([], [])
         let video = FocusRules.screens(of: videoPIDs.subtracting([me]), windows: list, screens: screens,
                                        primaryHeight: primaryHeight)
         let music = !soundPIDs.subtracting(videoPIDs).subtracting([me]).isEmpty
