@@ -20,7 +20,7 @@ jobs:
       - name: Traduções completas
         run: python3 scripts/strings.py --check
       - name: Testes da regra de foco
-        run: mkdir -p build && swiftc Sources/Ondo/FocusRules.swift Tests/FocusRulesTests.swift -o build/focus-tests && build/focus-tests
+        run: mkdir -p build && swiftc Sources/Ondo/FocusRules.swift Tests/FocusRules/main.swift -o build/focus-tests && build/focus-tests
       - name: Build
         run: ./build.sh
       - name: Fotos das Preferências
