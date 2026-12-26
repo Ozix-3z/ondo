@@ -44,7 +44,7 @@ final class VideoRenderer: Renderer {
     }
 
     func layout(_ layer: CALayer, in bounds: CGRect, fit: FitMode, scale: CGFloat) {
-        guard let layer = layer as? AVPlayerLayer else { return }
+        guard let layer = layer as? LoopingPlayerLayer else { return }
         layer.videoGravity = fit.videoGravity
         if fit == .center {
             let size = CGSize(width: naturalSize.width / scale, height: naturalSize.height / scale)
@@ -53,7 +53,6 @@ final class VideoRenderer: Renderer {
         } else {
             layer.frame = bounds
         }
-        (layer as? LoopingPlayerLayer)?.layoutStill()
     }
 
     /// Antes da rampa de pausa/retomada: se o layer divide o player com um monitor que não vai pelo mesmo caminho,
@@ -172,16 +171,109 @@ private final class LoopPlayer {
     }
 }
 
-/// AVPlayerLayer ligado a um LoopPlayer (próprio ou dividido com outro monitor).
-private final class LoopingPlayerLayer: AVPlayerLayer {
+/// Layer de um monitor: mostra um LoopPlayer (próprio ou dividido com outro monitor) num AVPlayerLayer interno.
+/// Trocar de player num AVPlayerLayer apaga a imagem até o novo ter quadro (piscava preto ao pausar ou voltar
+/// com dois monitores). Aqui o player novo entra num AVPlayerLayer por cima, transparente até ter imagem, e só
+/// então o antigo sai.
+private final class LoopingPlayerLayer: CALayer {
     private(set) var loop: LoopPlayer?
     var pendingSync = false
     var wantsPaused = false
+    var videoGravity: AVLayerVideoGravity = .resizeAspectFill {
+        didSet {
+            for layer in videoLayers { layer.videoGravity = videoGravity }
+            still?.contentsGravity = stillGravity
+        }
+    }
+    private var current: AVPlayerLayer? // o que está na tela
+    private var incoming: (layer: AVPlayerLayer, loop: LoopPlayer, observation: NSKeyValueObservation)?
+    private var outgoing: LoopPlayer?
     private var readyObservation: NSKeyValueObservation?
     private var readyCallback: (() -> Void)?
     private var still: CALayer?
     private var stillGenerator: AVAssetImageGenerator?
     private var stillToken = 0
+
+    private var videoLayers: [AVPlayerLayer] { [current, incoming?.layer].compactMap { $0 } }
+    var isReadyForDisplay: Bool { current?.isReadyForDisplay ?? false }
+
+    override func layoutSublayers() {
+        super.layoutSublayers()
+        CATransaction.begin()
+        CATransaction.setDisableActions(true)
+        for layer in videoLayers { layer.frame = bounds }
+        still?.frame = bounds
+        CATransaction.commit()
+    }
+
+    private func makeVideoLayer(_ loop: LoopPlayer) -> AVPlayerLayer {
+        let layer = AVPlayerLayer(player: loop.player)
+        layer.videoGravity = videoGravity
+        layer.frame = bounds
+        return layer
+    }
+
+    /// Troca o player do layer sem apagar a imagem. Desliga o layer do antigo antes de soltá-lo (soltar um
+    /// player ainda ligado a um layer prendia memória do CoreMedia).
+    func attach(_ new: LoopPlayer) {
+        cancelIncoming()
+        guard new !== loop else { return }
+        new.retain()
+        CATransaction.begin()
+        CATransaction.setDisableActions(true)
+        defer { CATransaction.commit() }
+        guard let current, current.isReadyForDisplay else {
+            // Nada na tela ainda: liga direto.
+            let old = loop
+            self.current?.player = nil
+            self.current?.removeFromSuperlayer()
+            let layer = makeVideoLayer(new)
+            insertSublayer(layer, at: 0)
+            self.current = layer
+            loop = new
+            old?.release()
+            return
+        }
+        let layer = makeVideoLayer(new)
+        insertSublayer(layer, above: current)
+        outgoing = loop
+        loop = new
+        let observation = layer.observe(\.isReadyForDisplay) { [weak self] _, _ in
+            DispatchQueue.main.async { self?.finishIncoming() }
+        }
+        incoming = (layer, new, observation)
+        DispatchQueue.main.asyncAfter(deadline: .now() + 1) { [weak self, weak layer] in
+            guard let self, let layer, self.incoming?.layer === layer else { return }
+            self.finishIncoming(force: true)
+        }
+    }
+
+    private func finishIncoming(force: Bool = false) {
+        guard let incoming, force || incoming.layer.isReadyForDisplay else { return }
+        self.incoming = nil
+        CATransaction.begin()
+        CATransaction.setDisableActions(true)
+        current?.player = nil
+        current?.removeFromSuperlayer()
+        current = incoming.layer
+        CATransaction.commit()
+        outgoing?.release()
+        outgoing = nil
+    }
+
+    /// Outra troca antes da anterior terminar: o player que estava entrando sai, o da tela continua.
+    private func cancelIncoming() {
+        guard let pending = incoming else { return }
+        incoming = nil
+        pending.layer.player = nil
+        pending.layer.removeFromSuperlayer()
+        // O da tela (outgoing) volta a ser o atual; o que entrava é solto.
+        if let outgoing {
+            loop = outgoing
+            self.outgoing = nil
+        }
+        pending.loop.release()
+    }
 
     /// Pausado, o AVPlayerLayer não redesenha: se o macOS descarta a imagem dele (a janela do wallpaper ficou
     /// coberta ou trocou de app pelo Dock), o quadro some e fica só o fundo preto até o vídeo voltar a tocar.
@@ -234,34 +326,11 @@ private final class LoopingPlayerLayer: AVPlayerLayer {
         }
     }
 
-    func layoutStill() {
-        guard let still else { return }
-        CATransaction.begin()
-        CATransaction.setDisableActions(true)
-        still.frame = bounds
-        still.contentsGravity = stillGravity
-        CATransaction.commit()
-    }
-
-    /// Troca o player do layer. Desliga o layer do antigo antes de soltá-lo (soltar um player ainda ligado a um
-    /// layer prendia memória do CoreMedia).
-    func attach(_ new: LoopPlayer) {
-        guard new !== loop else { return }
-        new.retain()
-        let old = loop
-        loop = new
-        CATransaction.begin()
-        CATransaction.setDisableActions(true)
-        player = new.player
-        CATransaction.commit()
-        old?.release()
-    }
-
     /// Primeiro frame pronto (ou 2 s, para nunca travar a troca).
     func onReadyForDisplay(_ done: @escaping () -> Void) {
-        if isReadyForDisplay { return done() }
+        guard let current, !current.isReadyForDisplay else { return done() }
         readyCallback = done
-        readyObservation = observe(\.isReadyForDisplay) { [weak self] layer, _ in
+        readyObservation = current.observe(\.isReadyForDisplay) { [weak self] layer, _ in
             guard layer.isReadyForDisplay else { return }
             DispatchQueue.main.async { self?.fireReady() }
         }
@@ -277,6 +346,7 @@ private final class LoopingPlayerLayer: AVPlayerLayer {
 
     func stop() {
         unfreeze()
+        cancelIncoming()
         pendingSync = false
         readyObservation?.invalidate()
         readyObservation = nil
@@ -284,7 +354,9 @@ private final class LoopingPlayerLayer: AVPlayerLayer {
         // Pausa só se o player for só deste layer; dividido, o outro monitor continua tocando.
         CATransaction.begin()
         CATransaction.setDisableActions(true)
-        player = nil
+        current?.player = nil
+        current?.removeFromSuperlayer()
+        current = nil
         CATransaction.commit()
         loop?.release()
         loop = nil
