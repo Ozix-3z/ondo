@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.6.2](https://github.com/Ozix-3z/ondo/compare/v1.6.1...v1.6.2) (2026-12-26)
+
+
+### Bug Fixes
+
+* wallpaper de vídeo não fica preto ao trocar de app com o vídeo pausado ([#19](https://github.com/Ozix-3z/ondo/issues/19)) ([f1aa500](https://github.com/Ozix-3z/ondo/commit/f1aa50083536985196d6d387d73e2ea194246845))
+
 ## [1.6.1](https://github.com/Ozix-3z/ondo/compare/v1.6.0...v1.6.1) (2026-12-22)
 
 
