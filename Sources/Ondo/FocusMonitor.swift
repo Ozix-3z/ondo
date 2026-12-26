@@ -24,7 +24,7 @@ final class FocusMonitor: NSObject {
         for name in [NSWorkspace.didActivateApplicationNotification, NSWorkspace.activeSpaceDidChangeNotification,
                      NSWorkspace.didHideApplicationNotification, NSWorkspace.didUnhideApplicationNotification,
                      NSWorkspace.didTerminateApplicationNotification] {
-            ws.addObserver(self, selector: #selector(refresh), name: name, object: nil)
+            ws.addObserver(self, selector: #selector(refreshSoon), name: name, object: nil)
         }
     }
 
@@ -48,7 +48,20 @@ final class FocusMonitor: NSObject {
         }
     }
 
+    private var pendingRefresh: DispatchWorkItem?
+
+    /// Trocas de app chegam em rajada (o Steam alterna o foco entre ele e o "Steam Helper" várias vezes por
+    /// segundo): espera a poeira baixar antes de olhar, em vez de pausar e voltar a cada aviso.
+    @objc private func refreshSoon() {
+        pendingRefresh?.cancel()
+        let work = DispatchWorkItem { [weak self] in self?.refresh() }
+        pendingRefresh = work
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.3, execute: work)
+    }
+
     @objc func refresh() {
+        pendingRefresh?.cancel()
+        pendingRefresh = nil
         let me = ProcessInfo.processInfo.processIdentifier
         let windows = isEnabled && needsWindows
             ? CGWindowListCopyWindowInfo([.optionOnScreenOnly, .excludeDesktopElements], kCGNullWindowID) as? [[String: Any]] ?? []
@@ -60,7 +73,7 @@ final class FocusMonitor: NSObject {
         let list = Self.windows(windows)
         let screens = NSScreen.screens.map(\.frame)
         let primaryHeight = NSScreen.screens.first?.frame.height ?? 0
-        let focused = FocusRules.frontScreens(of: Set([front].compactMap { $0 }).subtracting([me]), windows: list,
+        let focused = FocusRules.frontScreens(of: Self.family(of: front, among: list).subtracting([me]), windows: list,
                                               screens: screens, primaryHeight: primaryHeight)
         let (videoPIDs, soundPIDs) = isEnabled && needsPlayback ? Self.playing() : ([], [])
         let video = FocusRules.screens(of: videoPIDs.subtracting([me]), windows: list, screens: screens,
@@ -110,6 +123,37 @@ final class FocusMonitor: NSObject {
             current = info.kp_eproc.e_ppid
         }
         return current
+    }
+
+    /// O app em foco e os processos auxiliares dele (ex.: "Steam Helper" dentro do Steam.app), que às vezes são
+    /// os donos das janelas ou recebem o foco no lugar do app. Sem isso o Steam pausava e voltava sem parar.
+    private static func family(of front: pid_t?, among windows: [FocusRules.Window]) -> Set<pid_t> {
+        guard let front else { return [] }
+        let root = rootProcess(front), app = outerApp(front)
+        var pids: Set<pid_t> = [front]
+        for pid in Set(windows.map(\.pid)) where rootProcess(pid) == root || (app != nil && outerApp(pid) == app) {
+            pids.insert(pid)
+        }
+        return pids
+    }
+
+    /// Processo mais alto antes do launchd: o auxiliar é filho do app que o abriu.
+    private static func rootProcess(_ pid: pid_t) -> pid_t {
+        var current = pid
+        for _ in 0..<4 {
+            var info = kinfo_proc(), size = MemoryLayout<kinfo_proc>.size
+            var mib = [CTL_KERN, KERN_PROC, KERN_PROC_PID, current]
+            guard sysctl(&mib, 4, &info, &size, nil, 0) == 0, info.kp_eproc.e_ppid > 1 else { break }
+            current = info.kp_eproc.e_ppid
+        }
+        return current
+    }
+
+    /// Caminho do .app mais de fora que contém o processo (o auxiliar fica dentro do bundle do app).
+    private static func outerApp(_ pid: pid_t) -> String? {
+        guard let path = NSRunningApplication(processIdentifier: pid)?.bundleURL.map({ $0.path + "/" }),
+              let range = path.range(of: ".app/", options: .caseInsensitive) else { return nil } // i18n-ignore
+        return String(path[..<range.lowerBound])
     }
 
     /// Janelas do CGWindowList no formato das regras (FocusRules), na mesma ordem (da frente para trás).
