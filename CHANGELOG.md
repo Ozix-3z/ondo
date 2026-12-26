@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.6.3](https://github.com/Ozix-3z/ondo/compare/v1.6.2...v1.6.3) (2026-12-26)
+
+
+### Bug Fixes
+
+* wallpaper não pisca preto ao trocar de app com dois monitores ([#21](https://github.com/Ozix-3z/ondo/issues/21)) ([9dc2472](https://github.com/Ozix-3z/ondo/commit/9dc24720a068a2609fbaf4f85fe821ab9bf55e3f))
+
 ## [1.6.2](https://github.com/Ozix-3z/ondo/compare/v1.6.1...v1.6.2) (2026-12-26)
 
 
