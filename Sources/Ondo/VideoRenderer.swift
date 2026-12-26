@@ -53,6 +53,7 @@ final class VideoRenderer: Renderer {
         } else {
             layer.frame = bounds
         }
+        (layer as? LoopingPlayerLayer)?.layoutStill()
     }
 
     /// Antes da rampa de pausa/retomada: se o layer divide o player com um monitor que não vai pelo mesmo caminho,
@@ -70,6 +71,7 @@ final class VideoRenderer: Renderer {
         guard let layer = layer as? LoopingPlayerLayer else { return }
         layer.pendingSync = false
         layer.loop?.player.rate = Float(rate) // 0 = pausado
+        if rate == 0 { layer.freeze(asset) } else { layer.unfreeze() }
     }
 
     func sync(_ layer: CALayer) {
@@ -78,6 +80,7 @@ final class VideoRenderer: Renderer {
         if layers.allObjects.contains(where: { $0 !== layer && $0.loop === loop }) {
             layer.pendingSync = false
             loop.player.rate = 1
+            layer.unfreeze()
             return
         }
         // Outro monitor tocando este arquivo: usa o player dele (mesmo quadro, decodificado uma vez só).
@@ -86,6 +89,7 @@ final class VideoRenderer: Renderer {
            let shared = leader.loop {
             layer.pendingSync = false
             layer.attach(shared)
+            layer.unfreeze()
             ondoLog("%@: monitores dividindo o mesmo player", name)
             return
         }
@@ -100,6 +104,7 @@ final class VideoRenderer: Renderer {
         }
         layer.pendingSync = false
         loop.player.rate = 1
+        layer.unfreeze()
     }
 
     func whenReady(_ layer: CALayer, _ done: @escaping () -> Void) {
@@ -174,6 +179,69 @@ private final class LoopingPlayerLayer: AVPlayerLayer {
     var wantsPaused = false
     private var readyObservation: NSKeyValueObservation?
     private var readyCallback: (() -> Void)?
+    private var still: CALayer?
+    private var stillGenerator: AVAssetImageGenerator?
+    private var stillToken = 0
+
+    /// Pausado, o AVPlayerLayer não redesenha: se o macOS descarta a imagem dele (a janela do wallpaper ficou
+    /// coberta ou trocou de app pelo Dock), o quadro some e fica só o fundo preto até o vídeo voltar a tocar.
+    /// Um quadro parado por cima, idêntico ao do instante da pausa, segura a imagem. Custa decodificar um quadro
+    /// por pausa; sai assim que o vídeo volta a andar.
+    func freeze(_ asset: AVAsset) {
+        guard still == nil, stillGenerator == nil, let item = loop?.player.currentItem else { return }
+        stillToken += 1
+        let token = stillToken
+        let generator = AVAssetImageGenerator(asset: asset)
+        generator.appliesPreferredTrackTransform = true
+        generator.requestedTimeToleranceBefore = .zero
+        generator.requestedTimeToleranceAfter = .zero
+        stillGenerator = generator
+        generator.generateCGImageAsynchronously(for: item.currentTime()) { image, _, _ in
+            DispatchQueue.main.async { [weak self] in
+                guard let self, self.stillToken == token else { return }
+                self.stillGenerator = nil
+                guard let image, self.loop?.player.rate == 0 else { return }
+                let still = CALayer()
+                still.contents = image
+                still.contentsGravity = self.stillGravity
+                CATransaction.begin()
+                CATransaction.setDisableActions(true)
+                still.frame = self.bounds
+                self.addSublayer(still)
+                CATransaction.commit()
+                self.still = still
+            }
+        }
+    }
+
+    func unfreeze() {
+        guard still != nil || stillGenerator != nil else { return }
+        stillToken += 1
+        stillGenerator?.cancelAllCGImageGeneration()
+        stillGenerator = nil
+        CATransaction.begin()
+        CATransaction.setDisableActions(true)
+        still?.removeFromSuperlayer()
+        CATransaction.commit()
+        still = nil
+    }
+
+    private var stillGravity: CALayerContentsGravity {
+        switch videoGravity {
+        case .resize: return .resize
+        case .resizeAspect: return .resizeAspect
+        default: return .resizeAspectFill
+        }
+    }
+
+    func layoutStill() {
+        guard let still else { return }
+        CATransaction.begin()
+        CATransaction.setDisableActions(true)
+        still.frame = bounds
+        still.contentsGravity = stillGravity
+        CATransaction.commit()
+    }
 
     /// Troca o player do layer. Desliga o layer do antigo antes de soltá-lo (soltar um player ainda ligado a um
     /// layer prendia memória do CoreMedia).
@@ -208,6 +276,7 @@ private final class LoopingPlayerLayer: AVPlayerLayer {
     }
 
     func stop() {
+        unfreeze()
         pendingSync = false
         readyObservation?.invalidate()
         readyObservation = nil
